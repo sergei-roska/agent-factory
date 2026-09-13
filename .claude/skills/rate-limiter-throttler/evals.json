@@ -1,0 +1,150 @@
+{
+  "skill_name": "rate-limiter-throttler",
+  "version": "1.0.0",
+  "description": "Eval dataset for the rate-limiter-throttler skill: token bucket permit grants, sliding-window RPM throttling, global trajectory budget enforcement, adaptive backoff rejection, and post-execution usage reconciliation.",
+  "evals": [
+    {
+      "id": "EVAL-RLT-001",
+      "description": "Happy path (happy_path_immediate_grant): request arrives with ample bucket tokens and RPM quota available, granting immediate permit with zero wait duration.",
+      "eval_type": "happy_path",
+      "input": {
+        "limiter_config": { "limiter_id": "rate-llm-primary", "token_bucket_capacity": 60, "refill_tokens_per_second": 5.0, "max_rpm": 60 },
+        "permit_request": { "requested_tokens": 10 }
+      },
+      "expected_output": {
+        "status": "GRANTED_IMMEDIATELY",
+        "tokens_granted": 10,
+        "wait_duration_ms": 0
+      },
+      "assertions": [
+        "output contains '=== RATE LIMITER INITIALIZED: rate-llm-primary'",
+        "output contains '[PERMIT_GRANTED] Limiter: rate-llm-primary Tokens: 10 Status: GRANTED_IMMEDIATELY'",
+        "output contains '\"status\": \"GRANTED_IMMEDIATELY\"'",
+        "output contains '\"wait_duration_ms\": 0'",
+        "output does not contain '[THROTTLE_ENGAGED]'",
+        "output does not contain '=== TRAJECTORY BUDGET EXHAUSTED:'",
+        "output does not contain '\"violation_code\":'"
+      ]
+    },
+    {
+      "id": "EVAL-RLT-002",
+      "description": "Boundary case (burst_deficit_throttled_wait): bucket tokens temporarily depleted, triggering deficit wait calculation, non-blocking sleep with jitter, and grant after throttle.",
+      "eval_type": "boundary_case",
+      "input": {
+        "limiter_config": { "limiter_id": "rate-llm-primary", "refill_tokens_per_second": 2.0 },
+        "bucket_state": { "available_tokens": 2 },
+        "permit_request": { "requested_tokens": 4 }
+      },
+      "expected_output": {
+        "status": "GRANTED_AFTER_THROTTLE",
+        "tokens_granted": 4,
+        "throttle_reason": "TOKENS"
+      },
+      "assertions": [
+        "output contains '[THROTTLE_ENGAGED] Limiter: rate-llm-primary WaitMs:'",
+        "output contains 'Reason: TOKENS'",
+        "output contains '[PERMIT_GRANTED] Limiter: rate-llm-primary Tokens: 4 Status: GRANTED_AFTER_THROTTLE'",
+        "output contains '\"status\": \"GRANTED_AFTER_THROTTLE\"'",
+        "output does not contain '\"violation_code\": \"BACKOFF_TIMEOUT_EXCEEDED\"'",
+        "output does not contain '=== TRAJECTORY BUDGET EXHAUSTED:'"
+      ]
+    },
+    {
+      "id": "EVAL-RLT-003",
+      "description": "Edge case (trajectory_budget_exhaustion_halt): cumulative tokens exceed max_trajectory_tokens ceiling, triggering TRAJECTORY_BUDGET_EXHAUSTED defect report and permanent trajectory halt.",
+      "eval_type": "edge_case",
+      "input": {
+        "limiter_config": { "limiter_id": "rate-search-agent", "max_trajectory_tokens": 50000 },
+        "session_state": { "cumulative_trajectory_tokens": 49500 },
+        "permit_request": { "requested_tokens": 1200 }
+      },
+      "expected_output": {
+        "violation_code": "TRAJECTORY_BUDGET_EXHAUSTED",
+        "ceiling": 50000
+      },
+      "assertions": [
+        "output contains '=== TRAJECTORY BUDGET EXHAUSTED: Limiter: rate-search-agent Ceiling: 50000 ==='",
+        "output contains '\"violation_code\": \"TRAJECTORY_BUDGET_EXHAUSTED\"'",
+        "output does not contain 'Status: GRANTED_IMMEDIATELY'",
+        "output does not contain 'Status: GRANTED_AFTER_THROTTLE'",
+        "output does not contain '[USAGE_RECONCILED]'"
+      ]
+    },
+    {
+      "id": "EVAL-RLT-004",
+      "description": "Boundary case (rpm_quota_throttled_wait): request count reaches max_rpm ceiling within rolling 60-second window, enforcing backoff pause until oldest request timestamp expires.",
+      "eval_type": "boundary_case",
+      "input": {
+        "limiter_config": { "limiter_id": "rate-github-api", "max_rpm": 10 },
+        "rpm_window_state": { "requests_in_window": 10 },
+        "permit_request": { "requested_tokens": 1, "request_sequence_number": 11 }
+      },
+      "expected_output": {
+        "status": "GRANTED_AFTER_THROTTLE",
+        "tokens_granted": 1,
+        "throttle_reason": "RPM"
+      },
+      "assertions": [
+        "output contains '[THROTTLE_ENGAGED] Limiter: rate-github-api WaitMs:'",
+        "output contains 'Reason: RPM'",
+        "output contains '[PERMIT_GRANTED] Limiter: rate-github-api Tokens: 1 Status: GRANTED_AFTER_THROTTLE'",
+        "output does not contain '\"violation_code\": \"RPM_QUOTA_BREACHED\"'",
+        "output does not contain '=== TRAJECTORY BUDGET EXHAUSTED:'"
+      ]
+    },
+    {
+      "id": "EVAL-RLT-005",
+      "description": "Edge case (backoff_timeout_exceeded_rejection): calculated wait time for depleted tokens exceeds max_allowed_wait_ms, resulting in immediate rejection with BACKOFF_TIMEOUT_EXCEEDED.",
+      "eval_type": "edge_case",
+      "input": {
+        "limiter_config": { "limiter_id": "rate-batch-worker", "refill_tokens_per_second": 0.1, "max_allowed_wait_ms": 10000 },
+        "permit_request": { "requested_tokens": 2000 }
+      },
+      "expected_output": {
+        "status": "REJECTED",
+        "violation_code": "BACKOFF_TIMEOUT_EXCEEDED"
+      },
+      "assertions": [
+        "output contains '\"violation_code\": \"BACKOFF_TIMEOUT_EXCEEDED\"'",
+        "output contains '\"status\": \"REJECTED\"'",
+        "output does not contain 'Status: GRANTED_IMMEDIATELY'",
+        "output does not contain 'Status: GRANTED_AFTER_THROTTLE'"
+      ]
+    },
+    {
+      "id": "EVAL-RLT-006",
+      "description": "Invalid input (negative_token_request_error): permit request with non-positive token count immediately halts with NEGATIVE_TOKEN_REQUEST_ERROR defect report.",
+      "eval_type": "invalid_input",
+      "input": {
+        "limiter_config": { "limiter_id": "rate-llm-primary" },
+        "permit_request": { "requested_tokens": -5 }
+      },
+      "expected_output": {
+        "violation_code": "NEGATIVE_TOKEN_REQUEST_ERROR"
+      },
+      "assertions": [
+        "output contains '\"violation_code\": \"NEGATIVE_TOKEN_REQUEST_ERROR\"'",
+        "output does not contain 'Status: GRANTED_IMMEDIATELY'",
+        "output does not contain '[PERMIT_GRANTED]'"
+      ]
+    },
+    {
+      "id": "EVAL-RLT-007",
+      "description": "Edge case (post_execution_usage_reconciliation): observed actual token consumption differs from reserved estimate, adjusting cumulative trajectory total and bucket balance.",
+      "eval_type": "edge_case",
+      "input": {
+        "limiter_id": "rate-llm-primary",
+        "reservation": { "requested_tokens": 1200 },
+        "actual_usage": { "actual_tokens": 1500 }
+      },
+      "expected_output": {
+        "delta": 300,
+        "cumulative_trajectory_tokens_adjusted": true
+      },
+      "assertions": [
+        "output contains '[USAGE_RECONCILED] Limiter: rate-llm-primary Delta: 300 Cumulative:'",
+        "output does not contain '\"violation_code\":'"
+      ]
+    }
+  ]
+}

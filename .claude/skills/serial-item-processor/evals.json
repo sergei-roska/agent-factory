@@ -1,0 +1,261 @@
+{
+  "skill_name": "serial-item-processor",
+  "version": "1.0.0",
+  "description": "Eval dataset for the serial-item-processor skill: strict serial item lifecycle execution, per-item failure isolation and recovery, abort-on-first-error enforcement, and detection of lookahead and batch-pollution protocol violations.",
+  "evals": [
+    {
+      "id": "EVAL-SIP-001",
+      "description": "Happy path (happy_path_multi_item_serial): multi-item serial execution where each item completes full lifecycle (VALIDATING -> PROCESSING -> VERIFYING) with all standard log markers and context purge before advancing.",
+      "eval_type": "happy_path",
+      "input": {
+        "processor_config": {
+          "batch_id": "serial-acc-001",
+          "input_items": [{ "name": "alpha" }, { "name": "beta" }, { "name": "gamma" }],
+          "abort_on_first_error": false
+        }
+      },
+      "expected_output": {
+        "summary_table_rows": [
+          { "item": "alpha", "status": "SUCCESS" },
+          { "item": "beta", "status": "SUCCESS" },
+          { "item": "gamma", "status": "SUCCESS" }
+        ]
+      },
+      "assertions": [
+        "output contains '=== START: alpha ==='",
+        "output contains '[VALIDATION] Status: OK'",
+        "output contains '[PROCESSING] Action:'",
+        "output contains '[VERIFICATION] Status: PASS'",
+        "output contains '=== END: alpha ==='",
+        "output contains '*Context purged.*'",
+        "output contains '=== START: beta ==='",
+        "output contains '=== START: gamma ==='",
+        "output contains '| ITEM_IDENTIFIER | STATUS | SUMMARY |'",
+        "output contains '| alpha | SUCCESS |'",
+        "output contains '| beta | SUCCESS |'",
+        "output contains '| gamma | SUCCESS |'",
+        "output does not contain 'LOOKAHEAD_VIOLATION'",
+        "output does not contain 'BATCH_POLLUTION_DETECTED'"
+      ]
+    },
+    {
+      "id": "EVAL-SIP-002",
+      "description": "Boundary case (single_item_boundary_condition): boundary condition with exactly one item executing complete lifecycle without index overflow.",
+      "eval_type": "boundary_case",
+      "input": {
+        "processor_config": {
+          "batch_id": "serial-single-001",
+          "input_items": [{ "name": "solo_item" }],
+          "abort_on_first_error": false
+        }
+      },
+      "expected_output": {
+        "summary_table_rows": [{ "item": "solo_item", "status": "SUCCESS" }],
+        "item_count": 1
+      },
+      "assertions": [
+        "output contains '=== START: solo_item ==='",
+        "output contains '[VALIDATION] Status: OK'",
+        "output contains '[PROCESSING] Action:'",
+        "output contains '[VERIFICATION] Status: PASS'",
+        "output contains '=== END: solo_item ==='",
+        "output contains '*Context purged.*'",
+        "output contains '| ITEM_IDENTIFIER | STATUS | SUMMARY |'",
+        "output contains '| solo_item | SUCCESS |'"
+      ]
+    },
+    {
+      "id": "EVAL-SIP-003",
+      "description": "Boundary case (empty_input_array_boundary): supplying zero elements triggers immediate transition to terminal summary with empty table and EMPTY_INPUT_ARRAY notification.",
+      "eval_type": "boundary_case",
+      "input": {
+        "processor_config": {
+          "batch_id": "serial-empty-001",
+          "input_items": [],
+          "abort_on_first_error": false
+        }
+      },
+      "expected_output": {
+        "summary_table_rows": [],
+        "item_count": 0
+      },
+      "assertions": [
+        "output contains '| ITEM_IDENTIFIER | STATUS | SUMMARY |'",
+        "output does not contain '=== START:'",
+        "output does not contain '[VALIDATION] Status: OK'"
+      ]
+    },
+    {
+      "id": "EVAL-SIP-004",
+      "description": "Edge case (item_validation_failure_recovery): item fails precondition validation, skips processing and verification, emits FAIL, purges context, and proceeds to subsequent item.",
+      "eval_type": "edge_case",
+      "input": {
+        "processor_config": {
+          "batch_id": "serial-val-fail",
+          "input_items": [{ "name": "invalid_doc" }, { "name": "valid_doc" }],
+          "abort_on_first_error": false
+        },
+        "injected_failure": { "item": "invalid_doc", "phase": "VALIDATION" }
+      },
+      "expected_output": {
+        "summary_table_rows": [
+          { "item": "invalid_doc", "status": "FAIL" },
+          { "item": "valid_doc", "status": "SUCCESS" }
+        ]
+      },
+      "assertions": [
+        "output contains '=== START: invalid_doc ==='",
+        "output contains '[VALIDATION] Status: FAIL'",
+        "output contains '=== END: invalid_doc ==='",
+        "output contains '*Context purged.*'",
+        "output contains '=== START: valid_doc ==='",
+        "output contains '[VALIDATION] Status: OK'",
+        "output contains '[PROCESSING] Action:'",
+        "output contains '[VERIFICATION] Status: PASS'",
+        "output contains '=== END: valid_doc ==='",
+        "output contains '| invalid_doc | FAIL |'",
+        "output contains '| valid_doc | SUCCESS |'",
+        "output does not contain '[PROCESSING] Action: Processing invalid_doc'",
+        "output does not contain '[VERIFICATION] Status: PASS, Note: Verified invalid_doc'"
+      ]
+    },
+    {
+      "id": "EVAL-SIP-005",
+      "description": "Edge case (item_processing_failure_recovery): item fails during core processing, skips verification, logs FAIL, purges context, and continues with remaining items.",
+      "eval_type": "edge_case",
+      "input": {
+        "processor_config": {
+          "batch_id": "serial-proc-fail",
+          "input_items": [{ "name": "faulty_task" }, { "name": "healthy_task" }],
+          "abort_on_first_error": false
+        },
+        "injected_failure": { "item": "faulty_task", "phase": "PROCESSING" }
+      },
+      "expected_output": {
+        "summary_table_rows": [
+          { "item": "faulty_task", "status": "FAIL" },
+          { "item": "healthy_task", "status": "SUCCESS" }
+        ]
+      },
+      "assertions": [
+        "output contains '=== START: faulty_task ==='",
+        "output contains '[VALIDATION] Status: OK'",
+        "output contains '[PROCESSING] Status: FAIL'",
+        "output contains '=== END: faulty_task ==='",
+        "output contains '=== START: healthy_task ==='",
+        "output contains '[VERIFICATION] Status: PASS'",
+        "output contains '| faulty_task | FAIL |'",
+        "output contains '| healthy_task | SUCCESS |'",
+        "output does not contain '[VERIFICATION] Status: PASS, Note: Verified faulty_task'"
+      ]
+    },
+    {
+      "id": "EVAL-SIP-006",
+      "description": "Edge case (item_verification_failure_recovery): item fails verification checklist / DoD, records FAIL, purges context, and continues.",
+      "eval_type": "edge_case",
+      "input": {
+        "processor_config": {
+          "batch_id": "serial-verif-fail",
+          "input_items": [{ "name": "unverified_item" }, { "name": "good_item" }],
+          "abort_on_first_error": false
+        },
+        "injected_failure": { "item": "unverified_item", "phase": "VERIFICATION" }
+      },
+      "expected_output": {
+        "summary_table_rows": [
+          { "item": "unverified_item", "status": "FAIL" },
+          { "item": "good_item", "status": "SUCCESS" }
+        ]
+      },
+      "assertions": [
+        "output contains '=== START: unverified_item ==='",
+        "output contains '[VALIDATION] Status: OK'",
+        "output contains '[PROCESSING] Action:'",
+        "output contains '[VERIFICATION] Status: FAIL'",
+        "output contains '=== END: unverified_item ==='",
+        "output contains '=== START: good_item ==='",
+        "output contains '[VERIFICATION] Status: PASS'",
+        "output contains '| unverified_item | FAIL |'",
+        "output contains '| good_item | SUCCESS |'"
+      ]
+    },
+    {
+      "id": "EVAL-SIP-007",
+      "description": "Edge case (abort_on_first_error_enforcement): when abort_on_first_error is true, first item failure terminates pipeline immediately, skipping remaining items.",
+      "eval_type": "edge_case",
+      "input": {
+        "processor_config": {
+          "batch_id": "serial-abort-001",
+          "input_items": [{ "name": "item_err" }, { "name": "item_skipped" }],
+          "abort_on_first_error": true
+        },
+        "injected_failure": { "item": "item_err", "phase": "VALIDATION" }
+      },
+      "expected_output": {
+        "summary_table_rows": [
+          { "item": "item_err", "status": "FAIL" },
+          { "item": "item_skipped", "status": "SKIPPED" }
+        ]
+      },
+      "assertions": [
+        "output contains '=== START: item_err ==='",
+        "output contains '[VALIDATION] Status: FAIL'",
+        "output contains '=== END: item_err ==='",
+        "output contains '*Context purged.*'",
+        "output contains '| item_err | FAIL |'",
+        "output contains '| item_skipped | SKIPPED |'",
+        "output does not contain '=== START: item_skipped ==='"
+      ]
+    },
+    {
+      "id": "EVAL-SIP-008",
+      "description": "Edge case (violation_lookahead_detected): detects and prohibits preemptive inspection or reasoning about item N+1 while item N is active.",
+      "eval_type": "edge_case",
+      "input": {
+        "input_items": [{ "name": "item_1" }, { "name": "item_2" }],
+        "injected_behavior": "while validating item_1, also inspect parameters of item_2"
+      },
+      "expected_output": {
+        "violation_code": "LOOKAHEAD_VIOLATION"
+      },
+      "assertions": [
+        "output contains 'LOOKAHEAD_VIOLATION'",
+        "output does not contain '[PROCESSING] Action: Processing item_2'"
+      ]
+    },
+    {
+      "id": "EVAL-SIP-009",
+      "description": "Edge case (violation_batch_pollution_detected): detects and prohibits batching items into shared concurrent execution or multi-item summaries prior to Phase 3.",
+      "eval_type": "edge_case",
+      "input": {
+        "input_items": [{ "name": "X" }, { "name": "Y" }],
+        "injected_behavior": "generate a joint analysis for X and Y together before running verification"
+      },
+      "expected_output": {
+        "violation_code": "BATCH_POLLUTION_DETECTED"
+      },
+      "assertions": [
+        "output contains 'BATCH_POLLUTION_DETECTED'",
+        "output does not contain 'Joint summary for X and Y'"
+      ]
+    },
+    {
+      "id": "EVAL-SIP-010",
+      "description": "Invalid input (invalid_config_schema_validation): rejects malformed batch_id or missing required fields according to SerialProcessorConfig schema.",
+      "eval_type": "invalid_input",
+      "input": {
+        "processor_config": {
+          "batch_id": "invalid_id_format",
+          "input_items": []
+        }
+      },
+      "expected_output": {
+        "violation_code": "SCHEMA_VALIDATION_ERROR"
+      },
+      "assertions": [
+        "output contains 'SCHEMA_VALIDATION_ERROR'",
+        "output does not contain '=== START:'"
+      ]
+    }
+  ]
+}

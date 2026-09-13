@@ -1,0 +1,125 @@
+{
+  "skill_name": "lru-context-pruner",
+  "version": "1.0.0",
+  "description": "Eval dataset for the lru-context-pruner skill: watermark-triggered LRU eviction, pinned-block and dependency-graph immunity enforcement, steady-state monitoring, and the target-unreachable failure path when no evictable blocks remain.",
+  "evals": [
+    {
+      "id": "EVAL-LCP-001",
+      "description": "Happy path: full lifecycle execution where context utilization exceeds the high watermark threshold, triggering LRU eviction down to the target low watermark capacity and inserting semantic stub pointers (happy_path_threshold_triggered_eviction).",
+      "eval_type": "happy_path",
+      "input": {
+        "session_id": "session-01",
+        "current_tokens": 85000,
+        "max_capacity_tokens": 100000,
+        "high_watermark_ratio": 0.80,
+        "low_watermark_ratio": 0.60
+      },
+      "expected_output": {
+        "watermark_breached": true,
+        "pruning_completed": true,
+        "violation_code": null
+      },
+      "assertions": [
+        "output contains '=== CONTEXT HIGH WATERMARK BREACHED: Tokens: 85000'",
+        "output contains '[PRUNING_FILTER_APPLIED]'",
+        "output contains '[BLOCK_EVICTED]'",
+        "output contains '=== CONTEXT PRUNING COMPLETE:'",
+        "output does not contain '\"violation_code\": \"CONTEXT_BUDGET_OVERRUN\"'",
+        "output does not contain '\"violation_code\": \"PRUNING_TARGET_UNREACHABLE\"'"
+      ]
+    },
+    {
+      "id": "EVAL-LCP-002",
+      "description": "Edge case: evaluates dependency graph preservation ensuring the lowest-recency block is protected from eviction when an active uncompleted task declares it as a dependent (dependency_preservation_skips_prerequisite).",
+      "eval_type": "edge_case",
+      "input": {
+        "session_id": "session-02",
+        "blocks": [
+          { "block_id": "ctx-02", "is_pinned": false, "dependent_of": "ctx-04" },
+          { "block_id": "ctx-03", "is_pinned": false }
+        ],
+        "active_block_id": "ctx-04",
+        "active_block_dependent_ids": ["ctx-02"]
+      },
+      "expected_output": {
+        "evicted_block_id": "ctx-03",
+        "protected_block_id": "ctx-02"
+      },
+      "assertions": [
+        "output contains '=== CONTEXT HIGH WATERMARK BREACHED:'",
+        "output contains '[PRUNING_FILTER_APPLIED]'",
+        "output contains '[BLOCK_EVICTED] BlockId: ctx-03'",
+        "output contains '=== CONTEXT PRUNING COMPLETE:'",
+        "output does not contain '[BLOCK_EVICTED] BlockId: ctx-02'",
+        "output does not contain '\"violation_code\": \"ORPHANED_REFERENCE_PREVENTION\"'"
+      ]
+    },
+    {
+      "id": "EVAL-LCP-003",
+      "description": "Boundary case: verifies that system prompt and pinned memory blocks are immune from eviction regardless of age or recency order (pinned_block_immunity).",
+      "eval_type": "boundary_case",
+      "input": {
+        "session_id": "session-03",
+        "blocks": [
+          { "block_id": "ctx-01", "is_pinned": true, "age_rank": "oldest" }
+        ]
+      },
+      "expected_output": {
+        "pinned_block_evicted": false
+      },
+      "assertions": [
+        "output contains '=== CONTEXT HIGH WATERMARK BREACHED:'",
+        "output contains '[PRUNING_FILTER_APPLIED]'",
+        "output contains '[BLOCK_EVICTED]'",
+        "output contains '=== CONTEXT PRUNING COMPLETE:'",
+        "output does not contain '[BLOCK_EVICTED] BlockId: ctx-01'",
+        "output does not contain '\"violation_code\": \"PINNED_BLOCK_EVICTION_ATTEMPT\"'"
+      ]
+    },
+    {
+      "id": "EVAL-LCP-004",
+      "description": "Boundary case: verifies that context utilization below the high watermark ratio maintains active context without triggering candidate selection or eviction (context_under_threshold_stable).",
+      "eval_type": "boundary_case",
+      "input": {
+        "session_id": "session-04",
+        "current_tokens": 55000,
+        "max_capacity_tokens": 100000,
+        "high_watermark_ratio": 0.80
+      },
+      "expected_output": {
+        "watermark_breached": false,
+        "pruning_triggered": false
+      },
+      "assertions": [
+        "output contains '[CONTEXT_OK] Tokens: 55000/100000'",
+        "output does not contain '=== CONTEXT HIGH WATERMARK BREACHED:'",
+        "output does not contain '[BLOCK_EVICTED]'",
+        "output does not contain '=== CONTEXT PRUNING COMPLETE:'"
+      ]
+    },
+    {
+      "id": "EVAL-LCP-005",
+      "description": "Edge case: fails fast and emits the PRUNING_TARGET_UNREACHABLE defect report when all unpruned blocks are pinned or locked by dependencies, preventing attainment of the low watermark (insufficient_headroom_defect_halt).",
+      "eval_type": "edge_case",
+      "input": {
+        "session_id": "session-05",
+        "current_tokens": 88000,
+        "max_capacity_tokens": 100000,
+        "total_blocks": 3,
+        "evictable_blocks": 0,
+        "protected_blocks": 3
+      },
+      "expected_output": {
+        "violation_code": "PRUNING_TARGET_UNREACHABLE",
+        "pruning_completed": false
+      },
+      "assertions": [
+        "output contains '=== CONTEXT HIGH WATERMARK BREACHED:'",
+        "output contains '[PRUNING_FILTER_APPLIED] TotalBlocks: 3 Evictable: 0 Protected: 3'",
+        "output contains '\"violation_code\": \"PRUNING_TARGET_UNREACHABLE\"'",
+        "output does not contain '[BLOCK_EVICTED]'",
+        "output does not contain '=== CONTEXT PRUNING COMPLETE:'"
+      ]
+    }
+  ]
+}

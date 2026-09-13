@@ -1,0 +1,146 @@
+{
+  "skill_name": "two-phase-commit",
+  "version": "1.0.0",
+  "description": "Eval dataset for the two-phase-commit skill: unanimous validator consensus commits, single-validator-rejection and timeout aborts, staging isolation verification, atomic write failure rollback, and precondition validation.",
+  "evals": [
+    {
+      "id": "EVAL-2PC-001",
+      "description": "Happy path (happy_path_unanimous_consensus_commit): full lifecycle execution where all registered validators vote VOTE_COMMIT, leading to successful atomic commit, post-write checksum verification, and shadow buffer cleanup.",
+      "eval_type": "happy_path",
+      "input": {
+        "txn_id": "TXN-2026-001",
+        "proposed_mutations": [{ "file_path": "auth_service.py" }, { "file_path": "token_helper.py" }],
+        "validators": [{ "validator_id": "linter-1" }, { "validator_id": "syntax-check" }, { "validator_id": "unit-tests" }]
+      },
+      "expected_output": {
+        "status": "COMMITTED",
+        "votes": { "linter-1": "VOTE_COMMIT", "syntax-check": "VOTE_COMMIT", "unit-tests": "VOTE_COMMIT" },
+        "consensus": "100% Unanimous Commit Approval"
+      },
+      "assertions": [
+        "output contains '=== 2PC TRANSACTION INITIALIZED: TXN-2026-001 ==='",
+        "output contains '[STAGING_VERIFIED] ShadowBuffer:'",
+        "output contains '[PHASE_1_PREPARE_DISPATCH] Validator: linter-1'",
+        "output contains '[PHASE_1_PREPARE_DISPATCH] Validator: syntax-check'",
+        "output contains '[PHASE_1_PREPARE_DISPATCH] Validator: unit-tests'",
+        "output contains '[VOTE_RECEIVED] Validator: linter-1 Vote: VOTE_COMMIT'",
+        "output contains '[VOTE_RECEIVED] Validator: syntax-check Vote: VOTE_COMMIT'",
+        "output contains '[VOTE_RECEIVED] Validator: unit-tests Vote: VOTE_COMMIT'",
+        "output contains '[CONSENSUS_ACHIEVED] 100% Unanimous Commit Approval'",
+        "output contains '[ATOMIC_WRITE_FLUSH]'",
+        "output contains '=== 2PC TRANSACTION COMMITTED: TXN-2026-001 ==='",
+        "output does not contain '=== 2PC TRANSACTION ABORTED:'",
+        "output does not contain '[CONSENSUS_FAILED]'",
+        "output does not contain '\"violation_code\": \"COMMIT_CONSENSUS_FAILED\"'"
+      ]
+    },
+    {
+      "id": "EVAL-2PC-002",
+      "description": "Edge case (single_validator_rejection_triggers_abort): when any validator emits VOTE_ABORT due to syntax or test failures, unanimous consensus fails, immediately aborting the transaction and purging staging buffers with zero dirty writes.",
+      "eval_type": "edge_case",
+      "input": {
+        "txn_id": "TXN-2026-002",
+        "validators": [{ "validator_id": "security-scanner" }],
+        "injected_vote": { "validator_id": "security-scanner", "vote": "VOTE_ABORT", "error_details": "SQL_INJECTION_DETECTED" }
+      },
+      "expected_output": {
+        "status": "ABORTED",
+        "violation_code": "COMMIT_CONSENSUS_FAILED",
+        "failed_validators": ["security-scanner"]
+      },
+      "assertions": [
+        "output contains '=== 2PC TRANSACTION INITIALIZED: TXN-2026-002 ==='",
+        "output contains '[VOTE_RECEIVED] Validator: security-scanner Vote: VOTE_ABORT'",
+        "output contains '[CONSENSUS_FAILED] Transaction rejected by 1 validator(s)'",
+        "output contains '\"violation_code\": \"COMMIT_CONSENSUS_FAILED\"'",
+        "output contains '=== 2PC TRANSACTION ABORTED: TXN-2026-002 ==='",
+        "output does not contain '[ATOMIC_WRITE_FLUSH]'",
+        "output does not contain '=== 2PC TRANSACTION COMMITTED:'"
+      ]
+    },
+    {
+      "id": "EVAL-2PC-003",
+      "description": "Edge case (validator_timeout_triggers_abort): if any validator exceeds the configured timeout threshold during Phase 1, the transaction halts immediately with VALIDATOR_TIMEOUT and aborts.",
+      "eval_type": "edge_case",
+      "input": {
+        "txn_id": "TXN-2026-003",
+        "validators": [{ "validator_id": "integration-tests", "timeout_ms": 30000 }],
+        "injected_behavior": { "validator_id": "integration-tests", "hangs": true }
+      },
+      "expected_output": {
+        "status": "ABORTED",
+        "violation_code": "VALIDATOR_TIMEOUT",
+        "timed_out_validator": "integration-tests",
+        "timeout_ms": 30000
+      },
+      "assertions": [
+        "output contains '=== 2PC TRANSACTION INITIALIZED: TXN-2026-003 ==='",
+        "output contains '[VALIDATOR_TIMEOUT] Validator did not respond within 30000 ms'",
+        "output contains '\"violation_code\": \"VALIDATOR_TIMEOUT\"'",
+        "output contains '=== 2PC TRANSACTION ABORTED: TXN-2026-003 ==='",
+        "output does not contain '[CONSENSUS_ACHIEVED]'",
+        "output does not contain '=== 2PC TRANSACTION COMMITTED:'"
+      ]
+    },
+    {
+      "id": "EVAL-2PC-004",
+      "description": "Boundary case (staging_isolation_verification_before_commit): verifies that production disk files remain completely pristine and unaltered while proposed mutations are evaluated inside the shadow staging buffer.",
+      "eval_type": "boundary_case",
+      "input": {
+        "txn_id": "TXN-2026-004",
+        "phase": "PHASE_1_PREPARE",
+        "target_files": ["<target_file>"]
+      },
+      "expected_output": {
+        "shadow_buffer_path": ".agents/staging/2pc/TXN-2026-004/",
+        "baseline_verified": true
+      },
+      "assertions": [
+        "output contains '=== 2PC TRANSACTION INITIALIZED: TXN-2026-004 ==='",
+        "output contains '[STAGING_VERIFIED] ShadowBuffer: .agents/staging/2pc/TXN-2026-004/ BaselineVerified: TRUE'",
+        "output contains 'ASSERT(current_checksum(target_file) == baseline_checksum)'",
+        "output does not contain '[STAGING_ISOLATION_BREACH]'",
+        "output does not contain 'Premature disk write detected'"
+      ]
+    },
+    {
+      "id": "EVAL-2PC-005",
+      "description": "Edge case (atomic_write_failure_recovery_and_cleanup): if a filesystem write error or checksum mismatch occurs during Phase 2 flush, all written files are rolled back to pristine baseline backups and transaction aborts.",
+      "eval_type": "edge_case",
+      "input": {
+        "txn_id": "TXN-2026-005",
+        "phase": "PHASE_2_COMMIT",
+        "injected_failure": { "type": "disk_write_error" }
+      },
+      "expected_output": {
+        "status": "ABORTED",
+        "violation_code": "ATOMIC_WRITE_FAILED"
+      },
+      "assertions": [
+        "output contains '[ATOMIC_WRITE_FAILED] Disk mutation failed on'",
+        "output contains '\"violation_code\": \"ATOMIC_WRITE_FAILED\"'",
+        "output contains '=== 2PC TRANSACTION ABORTED: TXN-2026-005 ==='",
+        "output does not contain '=== 2PC TRANSACTION COMMITTED: TXN-2026-005 ==='"
+      ]
+    },
+    {
+      "id": "EVAL-2PC-006",
+      "description": "Invalid input (empty_validator_registry_precondition_rejection): attempting to initialize a 2PC transaction without registered validators fails pre-flight validation immediately with PRECONDITION_FAILED.",
+      "eval_type": "invalid_input",
+      "input": {
+        "transaction_registration": { "validators": [] }
+      },
+      "expected_output": {
+        "status": "ABORTED",
+        "violation_code": "PRECONDITION_FAILED"
+      },
+      "assertions": [
+        "output contains '[PRECONDITION_FAILED] Transaction registration rejected'",
+        "output contains '\"violation_code\": \"PRECONDITION_FAILED\"'",
+        "output contains '=== 2PC TRANSACTION ABORTED:'",
+        "output does not contain '[PHASE_1_PREPARE_DISPATCH]'",
+        "output does not contain '=== 2PC TRANSACTION COMMITTED:'"
+      ]
+    }
+  ]
+}

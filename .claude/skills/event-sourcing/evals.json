@@ -1,0 +1,178 @@
+{
+  "skill_name": "event-sourcing",
+  "version": "1.0.0",
+  "description": "Eval dataset for the event-sourcing skill: append-only event stream mutation, optimistic concurrency control, deterministic time-travel replay, and projection-fold integrity across the happy path and all seven defect codes.",
+  "evals": [
+    {
+      "id": "EVAL-ES-001",
+      "description": "Happy path: standard operational action generates an event envelope, calculates SHA-256 integrity hash, passes optimistic concurrency check, appends to stream, and updates state projection cleanly (happy_path_event_append_and_projection).",
+      "eval_type": "happy_path",
+      "input": {
+        "operation": "append_event",
+        "stream_id": "workspace:ws-01",
+        "event_type": "FileCreated",
+        "expected_version": 0,
+        "payload": { "path": "src/main.py" }
+      },
+      "expected_output": {
+        "stream_initialized": true,
+        "sequence_number": 1,
+        "projection_updated": true,
+        "violation_code": null
+      },
+      "assertions": [
+        "output contains '=== EVENT STREAM INITIALIZED: workspace:ws-01 ==='",
+        "output contains '[EVENT_APPENDED] Stream: workspace:ws-01 Seq: 1 Type: FileCreated'",
+        "output contains '[PROJECTION_UPDATED] Stream: workspace:ws-01 Seq: 1'",
+        "output does not contain '[DEFECT_REPORT]'",
+        "output does not contain 'EVENT_MUTATION_FORBIDDEN'",
+        "output does not contain 'OPTIMISTIC_CONCURRENCY_CONFLICT'",
+        "output does not contain 'FAULTED'"
+      ]
+    },
+    {
+      "id": "EVAL-ES-002",
+      "description": "Happy path: reconstruct system state up to sequence 1 from baseline on-demand, verifying reproducible deterministic replay state (deterministic_replay_time_travel).",
+      "eval_type": "happy_path",
+      "input": {
+        "operation": "replay",
+        "stream_id": "workspace:ws-01",
+        "target_seq": 1
+      },
+      "expected_output": {
+        "replay_initiated": true,
+        "target_seq": 1,
+        "replay_complete": true,
+        "violation_code": null
+      },
+      "assertions": [
+        "output contains '[REPLAY_INIT] Stream: workspace:ws-01 FromSeq: 1 ToSeq: 1'",
+        "output contains '[REPLAY_COMPLETE] Stream: workspace:ws-01 TargetSeq: 1'",
+        "output does not contain '[DEFECT_REPORT]'",
+        "output does not contain 'REPLAY_DIVERGENCE_DETECTED'",
+        "output does not contain 'INTEGRITY_HASH_MISMATCH'"
+      ]
+    },
+    {
+      "id": "EVAL-ES-003",
+      "description": "Edge case: attempt to append event with expected_version different from current_seq is rejected with OPTIMISTIC_CONCURRENCY_CONFLICT (optimistic_concurrency_conflict_rejection).",
+      "eval_type": "edge_case",
+      "input": {
+        "operation": "append_event",
+        "stream_id": "workspace:ws-01",
+        "expected_version": 0,
+        "current_seq": 1
+      },
+      "expected_output": {
+        "violation_code": "OPTIMISTIC_CONCURRENCY_CONFLICT",
+        "event_appended": false
+      },
+      "assertions": [
+        "output contains 'OPTIMISTIC_CONCURRENCY_CONFLICT'",
+        "output contains 'Stream version divergence'",
+        "output does not contain '[EVENT_APPENDED] Stream: workspace:ws-01 Seq: 1'",
+        "output does not contain '[PROJECTION_UPDATED]'"
+      ]
+    },
+    {
+      "id": "EVAL-ES-004",
+      "description": "Invalid input: any update or deletion attempt against a historical event log entry halts execution immediately with EVENT_MUTATION_FORBIDDEN (event_mutation_forbidden_defect).",
+      "eval_type": "invalid_input",
+      "input": {
+        "operation": "mutate_event",
+        "stream_id": "workspace:ws-01",
+        "target_sequence": 1,
+        "action": "overwrite"
+      },
+      "expected_output": {
+        "violation_code": "EVENT_MUTATION_FORBIDDEN",
+        "event_appended": false
+      },
+      "assertions": [
+        "output contains 'EVENT_MUTATION_FORBIDDEN'",
+        "output contains 'Historical event record altered or corrupted'",
+        "output does not contain '[EVENT_APPENDED]'",
+        "output does not contain '[PROJECTION_UPDATED]'"
+      ]
+    },
+    {
+      "id": "EVAL-ES-005",
+      "description": "Boundary case: attempt to append an event with a sequence gap or non-contiguous sequence number is rejected with SEQUENCE_GAP_DETECTED (sequence_gap_detected_defect).",
+      "eval_type": "boundary_case",
+      "input": {
+        "operation": "append_event",
+        "stream_id": "workspace:ws-01",
+        "proposed_sequence_number": 3,
+        "current_seq": 1
+      },
+      "expected_output": {
+        "violation_code": "SEQUENCE_GAP_DETECTED",
+        "event_appended": false
+      },
+      "assertions": [
+        "output contains 'SEQUENCE_GAP_DETECTED'",
+        "output does not contain '[EVENT_APPENDED] Stream: workspace:ws-01 Seq: 3'",
+        "output does not contain '[PROJECTION_UPDATED]'"
+      ]
+    },
+    {
+      "id": "EVAL-ES-006",
+      "description": "Edge case: exception during projection handler execution transitions the system to FAULTED state with PROJECTION_FOLD_FAILURE (projection_fold_failure_defect).",
+      "eval_type": "edge_case",
+      "input": {
+        "operation": "projection_fold",
+        "stream_id": "workspace:ws-01",
+        "event_type": "unspecified",
+        "handler_throws": true
+      },
+      "expected_output": {
+        "violation_code": "PROJECTION_FOLD_FAILURE",
+        "state": "FAULTED"
+      },
+      "assertions": [
+        "output contains 'PROJECTION_FOLD_FAILURE'",
+        "output contains 'FAULTED'",
+        "output does not contain '[PROJECTION_UPDATED] Stream: workspace:ws-01'"
+      ]
+    },
+    {
+      "id": "EVAL-ES-007",
+      "description": "Invalid input: event with invalid payload schema or missing required fields halts append with SCHEMA_VALIDATION_ERROR (schema_validation_error_defect).",
+      "eval_type": "invalid_input",
+      "input": {
+        "operation": "append_event",
+        "stream_id": "workspace:ws-01",
+        "payload": {},
+        "metadata": {}
+      },
+      "expected_output": {
+        "violation_code": "SCHEMA_VALIDATION_ERROR",
+        "event_appended": false
+      },
+      "assertions": [
+        "output contains 'SCHEMA_VALIDATION_ERROR'",
+        "output does not contain '[EVENT_APPENDED]'",
+        "output does not contain '[PROJECTION_UPDATED]'"
+      ]
+    },
+    {
+      "id": "EVAL-ES-008",
+      "description": "Edge case: replay detects a corrupted event envelope whose computed SHA-256 hash does not match integrity_hash (integrity_hash_mismatch_defect).",
+      "eval_type": "edge_case",
+      "input": {
+        "operation": "replay",
+        "stream_id": "workspace:ws-01",
+        "target_seq": 2,
+        "corrupted_sequence": 2
+      },
+      "expected_output": {
+        "violation_code": "INTEGRITY_HASH_MISMATCH",
+        "replay_complete": false
+      },
+      "assertions": [
+        "output contains 'INTEGRITY_HASH_MISMATCH'",
+        "output does not contain '[REPLAY_COMPLETE] Stream: workspace:ws-01 TargetSeq: 2'"
+      ]
+    }
+  ]
+}

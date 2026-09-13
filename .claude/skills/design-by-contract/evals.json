@@ -1,0 +1,157 @@
+{
+  "skill_name": "design-by-contract",
+  "version": "1.0.0",
+  "description": "Eval dataset for the design-by-contract skill: full precondition/postcondition/invariant fulfillment, fail-fast precondition rejection, runtime execution errors, postcondition rollback, invariant-breach emergency restoration, and uncontracted-operation detection.",
+  "evals": [
+    {
+      "id": "EVAL-DBC-001",
+      "description": "Happy path: full contract fulfillment when preconditions, baseline invariants, the operation, postconditions, and post-execution invariants all pass (happy_path_full_contract_fulfillment).",
+      "eval_type": "happy_path",
+      "input": {
+        "contract_id": "dbc-write-cfg",
+        "operation_name": "write_config",
+        "preconditions_count": 2,
+        "postconditions_count": 2,
+        "payload_valid": true,
+        "workspace_clean": true
+      },
+      "expected_output": {
+        "status": "CERTIFIED",
+        "preconditions_verdict": "PASS",
+        "postconditions_verdict": "PASS",
+        "invariants_verdict": "PASS"
+      },
+      "assertions": [
+        "output contains '=== CONTRACT EVALUATION INITIALIZED: dbc-write-cfg Op: write_config ==='",
+        "output contains '[PRECONDITIONS_VERIFIED] Contract: dbc-write-cfg Count: 2 Verdict: PASS'",
+        "output contains '[OPERATION_EXECUTING] Contract: dbc-write-cfg Target: write_config'",
+        "output contains '[POSTCONDITIONS_VERIFIED] Contract: dbc-write-cfg Count: 2 Verdict: PASS'",
+        "output contains '[INVARIANTS_VERIFIED] Contract: dbc-write-cfg Verdict: PASS'",
+        "output contains '=== CONTRACT FULFILLED: dbc-write-cfg Op: write_config Status: CERTIFIED ==='"
+      ]
+    },
+    {
+      "id": "EVAL-DBC-002",
+      "description": "Invalid input: fail-fast abort when a precondition evaluates to FALSE because the target directory does not exist; the target operation must not execute and a DbcDefectReport must be emitted (precondition_failure_fail_fast).",
+      "eval_type": "invalid_input",
+      "input": {
+        "contract_id": "dbc-write-cfg",
+        "operation_name": "write_config",
+        "target_directory_exists": false,
+        "failed_predicate_id": "PRE-DIR-EXISTS"
+      },
+      "expected_output": {
+        "defect_code": "PRECONDITION_FAILED",
+        "status": "CONTRACT_BREACHED",
+        "operation_executed": false
+      },
+      "assertions": [
+        "output contains '=== CONTRACT EVALUATION INITIALIZED: dbc-write-cfg Op: write_config ==='",
+        "output contains '[PRECONDITION_FAILED] Contract: dbc-write-cfg Predicate: PRE-DIR-EXISTS'",
+        "output contains '\"violation_code\": \"PRECONDITION_FAILED\"'",
+        "output contains '=== CONTRACT BREACHED: dbc-write-cfg Code: PRECONDITION_FAILED ==='",
+        "output does not contain '[OPERATION_EXECUTING]'",
+        "output does not contain '[POSTCONDITIONS_VERIFIED]'",
+        "output does not contain '=== CONTRACT FULFILLED:'"
+      ]
+    },
+    {
+      "id": "EVAL-DBC-003",
+      "description": "Edge case: the operation throws an unhandled runtime error during execution (a database connection error), causing a state transition to OPERATION_FAILED and halting the pipeline (operation_execution_error).",
+      "eval_type": "edge_case",
+      "input": {
+        "contract_id": "dbc-db-migrate",
+        "operation_name": "db_migrate",
+        "preconditions_count": 1,
+        "runtime_error": "DatabaseConnectionError"
+      },
+      "expected_output": {
+        "defect_code": "CONTRACT_EVALUATION_ERROR",
+        "status": "CONTRACT_BREACHED"
+      },
+      "assertions": [
+        "output contains '=== CONTRACT EVALUATION INITIALIZED: dbc-db-migrate Op: db_migrate ==='",
+        "output contains '[PRECONDITIONS_VERIFIED] Contract: dbc-db-migrate Count: 1 Verdict: PASS'",
+        "output contains '[OPERATION_EXECUTING] Contract: dbc-db-migrate Target: db_migrate'",
+        "output contains '\"violation_code\": \"CONTRACT_EVALUATION_ERROR\"'",
+        "output contains '=== CONTRACT BREACHED: dbc-db-migrate Code: CONTRACT_EVALUATION_ERROR ==='",
+        "output does not contain '[POSTCONDITIONS_VERIFIED]'",
+        "output does not contain '=== CONTRACT FULFILLED:'"
+      ]
+    },
+    {
+      "id": "EVAL-DBC-004",
+      "description": "Boundary case: the operation completes but the output file is generated at exactly 0 bytes, failing postcondition validation and triggering a compensating rollback with POSTCONDITION_FAILED (postcondition_failure_rollback).",
+      "eval_type": "boundary_case",
+      "input": {
+        "contract_id": "dbc-gen-rep",
+        "operation_name": "generate_report",
+        "preconditions_count": 1,
+        "output_file_size_bytes": 0,
+        "failed_predicate_id": "POST-NON-EMPTY"
+      },
+      "expected_output": {
+        "defect_code": "POSTCONDITION_FAILED",
+        "status": "CONTRACT_BREACHED",
+        "rollback_triggered": true
+      },
+      "assertions": [
+        "output contains '=== CONTRACT EVALUATION INITIALIZED: dbc-gen-rep Op: generate_report ==='",
+        "output contains '[PRECONDITIONS_VERIFIED] Contract: dbc-gen-rep Count: 1 Verdict: PASS'",
+        "output contains '[OPERATION_EXECUTING] Contract: dbc-gen-rep Target: generate_report'",
+        "output contains '[POSTCONDITION_FAILED] Contract: dbc-gen-rep Predicate: POST-NON-EMPTY'",
+        "output contains '\"violation_code\": \"POSTCONDITION_FAILED\"'",
+        "output contains '=== CONTRACT BREACHED: dbc-gen-rep Code: POSTCONDITION_FAILED ==='",
+        "output does not contain '[INVARIANTS_VERIFIED]'",
+        "output does not contain '=== CONTRACT FULFILLED:'"
+      ]
+    },
+    {
+      "id": "EVAL-DBC-005",
+      "description": "Edge case: the operation completes and postconditions pass, but a workspace invariant is violated because protected file permissions or configuration was mutated, triggering an emergency rollback and halting certification (invariant_violation_quarantine).",
+      "eval_type": "edge_case",
+      "input": {
+        "contract_id": "dbc-batch-clean",
+        "operation_name": "batch_cleanup",
+        "preconditions_count": 1,
+        "protected_dir_checksum_changed": true,
+        "failed_invariant_id": "INV-PROTECTED-UNTOUCHED"
+      },
+      "expected_output": {
+        "defect_code": "INVARIANT_VIOLATION",
+        "status": "CONTRACT_BREACHED",
+        "emergency_rollback_triggered": true
+      },
+      "assertions": [
+        "output contains '=== CONTRACT EVALUATION INITIALIZED: dbc-batch-clean Op: batch_cleanup ==='",
+        "output contains '[PRECONDITIONS_VERIFIED] Contract: dbc-batch-clean Count: 1 Verdict: PASS'",
+        "output contains '[OPERATION_EXECUTING] Contract: dbc-batch-clean Target: batch_cleanup'",
+        "output contains '[POSTCONDITIONS_VERIFIED] Contract: dbc-batch-clean Count: 1 Verdict: PASS'",
+        "output contains '[INVARIANT_VIOLATION] Contract: dbc-batch-clean Invariant: INV-PROTECTED-UNTOUCHED'",
+        "output contains '\"violation_code\": \"INVARIANT_VIOLATION\"'",
+        "output contains '=== CONTRACT BREACHED: dbc-batch-clean Code: INVARIANT_VIOLATION ==='",
+        "output does not contain '=== CONTRACT FULFILLED:'"
+      ]
+    },
+    {
+      "id": "EVAL-DBC-006",
+      "description": "Invalid input: attempting to execute a protected operation requiring formal gates without registering a valid ContractDefinition halts with UNCONTRACTED_OPERATION_DETECTED (uncontracted_operation_detection).",
+      "eval_type": "invalid_input",
+      "input": {
+        "operation_name": "deploy_service",
+        "contract_registered": false
+      },
+      "expected_output": {
+        "defect_code": "UNCONTRACTED_OPERATION_DETECTED",
+        "status": "CONTRACT_BREACHED",
+        "operation_executed": false
+      },
+      "assertions": [
+        "output contains '\"violation_code\": \"UNCONTRACTED_OPERATION_DETECTED\"'",
+        "output contains '=== CONTRACT BREACHED: unregistered Code: UNCONTRACTED_OPERATION_DETECTED ==='",
+        "output does not contain '[OPERATION_EXECUTING]'",
+        "output does not contain '=== CONTRACT FULFILLED:'"
+      ]
+    }
+  ]
+}

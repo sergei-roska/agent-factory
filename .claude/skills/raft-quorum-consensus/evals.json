@@ -1,0 +1,148 @@
+{
+  "skill_name": "raft-quorum-consensus",
+  "version": "1.0.0",
+  "description": "Eval dataset for the raft-quorum-consensus skill: odd-cluster quorum verification, term-monotonic ballot collection, majority tally evaluation, and consensus commit/rejection receipt logging.",
+  "evals": [
+    {
+      "id": "EVAL-RQC-001",
+      "description": "Happy path (happy_path_strict_majority_quorum_commit): cluster of 3 delegates deliberates on prop-jwt with 2 affirmative votes and 1 dissenting vote. Strict majority quorum floor(3/2)+1 = 2 is achieved and decision committed to log.",
+      "eval_type": "happy_path",
+      "input": {
+        "cluster_config": { "cluster_id": "cluster-auth", "voting_members": ["perf_architect", "domain_analyst", "security_critic"] },
+        "proposal": { "proposal_id": "prop-jwt", "term_id": 1 },
+        "ballots": [
+          { "voter_id": "perf_architect", "vote": "VOTE_GRANT" },
+          { "voter_id": "domain_analyst", "vote": "VOTE_GRANT" },
+          { "voter_id": "security_critic", "vote": "VOTE_DENY" }
+        ]
+      },
+      "expected_output": {
+        "quorum_threshold": 2,
+        "tally": { "grants": 2, "denies": 1, "needed": 2 },
+        "verdict": "COMMITTED"
+      },
+      "assertions": [
+        "output contains '=== CLUSTER INITIALIZED: [cluster-auth] Members: [3] Quorum: [2] ==='",
+        "output contains '=== PROPOSAL BROADCAST: [prop-jwt] Term: [1] ==='",
+        "output contains '[BALLOT_RECORDED] Voter: [perf_architect] Vote: [VOTE_GRANT] Term: [1]'",
+        "output contains '[BALLOT_RECORDED] Voter: [domain_analyst] Vote: [VOTE_GRANT] Term: [1]'",
+        "output contains '[BALLOT_RECORDED] Voter: [security_critic] Vote: [VOTE_DENY] Term: [1]'",
+        "output contains '[TALLY_COMPLETED] Grants: [2] Denies: [1] Needed: [2]'",
+        "output contains '=== CONSENSUS COMMITTED: [prop-jwt] Term: [1] ==='",
+        "output does not contain 'QUORUM_NOT_REACHED'",
+        "output does not contain '=== CONSENSUS REJECTED:'",
+        "output does not contain 'EVEN_CLUSTER_MEMBERSHIP_DETECTED'"
+      ]
+    },
+    {
+      "id": "EVAL-RQC-002",
+      "description": "Edge case (majority_quorum_not_reached_rejection): cluster of 5 delegates receives only 2 affirmative votes and 2 dissenting votes plus 1 timeout abstain, failing majority quorum threshold (3) and emitting QUORUM_NOT_REACHED.",
+      "eval_type": "edge_case",
+      "input": {
+        "cluster_config": { "cluster_id": "cluster-eval", "voting_members": ["agent_A", "agent_B", "agent_C", "agent_D", "agent_E"] },
+        "proposal": { "proposal_id": "prop-eval", "term_id": 1 },
+        "ballots": [
+          { "voter_id": "agent_A", "vote": "VOTE_GRANT" },
+          { "voter_id": "agent_B", "vote": "VOTE_DENY" },
+          { "voter_id": "agent_C", "vote": "VOTE_DENY" },
+          { "voter_id": "agent_D", "vote": "ABSTAIN" },
+          { "voter_id": "agent_E", "vote": "VOTE_GRANT" }
+        ]
+      },
+      "expected_output": {
+        "quorum_threshold": 3,
+        "tally": { "grants": 2, "denies": 2, "needed": 3 },
+        "verdict": "REJECTED",
+        "violation_code": "QUORUM_NOT_REACHED"
+      },
+      "assertions": [
+        "output contains '=== CLUSTER INITIALIZED: [cluster-eval] Members: [5] Quorum: [3] ==='",
+        "output contains '=== PROPOSAL BROADCAST: [prop-eval] Term: [1] ==='",
+        "output contains '[TALLY_COMPLETED] Grants: [2] Denies: [2] Needed: [3]'",
+        "output contains '=== CONSENSUS REJECTED: [prop-eval] Term: [1] ==='",
+        "output contains 'QUORUM_NOT_REACHED'",
+        "output does not contain '=== CONSENSUS COMMITTED:'"
+      ]
+    },
+    {
+      "id": "EVAL-RQC-003",
+      "description": "Edge case (stale_term_ballot_dropped): a ballot arriving from voter worker-delayed with Term 1 while active Term is already 2 for proposal prop-data-303 is discarded with STALE_BALLOT_DROPPED instead of being tallied.",
+      "eval_type": "edge_case",
+      "input": {
+        "cluster_config": { "cluster_id": "cluster-data", "voting_members": ["worker-delayed", "worker-fast-1", "worker-fast-2"] },
+        "proposal": { "proposal_id": "prop-data-303", "term_id": 2 },
+        "ballots": [
+          { "voter_id": "worker-delayed", "vote": "VOTE_GRANT", "term_id": 1 },
+          { "voter_id": "worker-fast-1", "vote": "VOTE_GRANT", "term_id": 2 },
+          { "voter_id": "worker-fast-2", "vote": "VOTE_GRANT", "term_id": 2 }
+        ]
+      },
+      "expected_output": {
+        "quorum_threshold": 2,
+        "tally": { "grants": 2, "denies": 0, "needed": 2 },
+        "verdict": "COMMITTED",
+        "dropped_ballots": ["worker-delayed"]
+      },
+      "assertions": [
+        "output contains '=== CLUSTER INITIALIZED: [cluster-data] Members: [3] Quorum: [2] ==='",
+        "output contains '=== PROPOSAL BROADCAST: [prop-data-303] Term: [2] ==='",
+        "output contains '[STALE_BALLOT_DROPPED] Voter: [worker-delayed] BallotTerm: [1]'",
+        "output contains '[TALLY_COMPLETED] Grants: [2] Denies: [0] Needed: [2]'",
+        "output contains '=== CONSENSUS COMMITTED: [prop-data-303] Term: [2] ==='",
+        "output does not contain '[BALLOT_RECORDED] Voter: [worker-delayed] Vote: [VOTE_GRANT] Term: [1]'"
+      ]
+    },
+    {
+      "id": "EVAL-RQC-004",
+      "description": "Invalid input (even_cluster_membership_detected_rejection): attempting to assemble a quorum cluster with an even number of delegates (4) fails fast with EVEN_CLUSTER_MEMBERSHIP_DETECTED.",
+      "eval_type": "invalid_input",
+      "input": {
+        "cluster_config": { "cluster_id": "cluster-invalid-even", "voting_members": ["agent_1", "agent_2", "agent_3", "agent_4"] }
+      },
+      "expected_output": {
+        "violation_code": "EVEN_CLUSTER_MEMBERSHIP_DETECTED",
+        "message": "Voting cluster must maintain an odd number of voting delegates"
+      },
+      "assertions": [
+        "output contains 'EVEN_CLUSTER_MEMBERSHIP_DETECTED'",
+        "output contains 'Voting cluster must maintain an odd number of voting delegates'",
+        "output does not contain '=== CLUSTER INITIALIZED:'",
+        "output does not contain '=== PROPOSAL BROADCAST:'"
+      ]
+    },
+    {
+      "id": "EVAL-RQC-005",
+      "description": "Invalid input (unregistered_voter_rejected): a ballot received from an unauthorized agent address not present in voting_members is rejected.",
+      "eval_type": "invalid_input",
+      "input": {
+        "ballot": { "voter_id": "unauthorized-agent", "vote": "VOTE_GRANT" }
+      },
+      "expected_output": {
+        "violation_code": "UNREGISTERED_VOTER_REJECTED",
+        "rejected_voter_id": "unauthorized-agent"
+      },
+      "assertions": [
+        "output contains '[UNREGISTERED_VOTER_REJECTED] Voter: [unauthorized-agent]'",
+        "output does not contain '[BALLOT_RECORDED] Voter: [unauthorized-agent]'"
+      ]
+    },
+    {
+      "id": "EVAL-RQC-006",
+      "description": "Boundary case (voting_timeout_expired_abstain_synthesis): when the voting timer expires before all members submit, the missing ballot from agent_D is synthesized as ABSTAIN so tallying can proceed.",
+      "eval_type": "boundary_case",
+      "input": {
+        "event": "TIMER_EXPIRED",
+        "missing_voter_id": "agent_D",
+        "term_id": 1
+      },
+      "expected_output": {
+        "synthesized_ballot": { "voter_id": "agent_D", "vote": "ABSTAIN", "term_id": 1 },
+        "tally_proceeds": true
+      },
+      "assertions": [
+        "output contains '[BALLOT_RECORDED] Voter: [agent_D] Vote: [ABSTAIN] Term: [1]'",
+        "output contains '[TALLY_COMPLETED]'"
+      ]
+    }
+  ]
+}

@@ -1,0 +1,230 @@
+{
+  "skill_name": "fork-join",
+  "version": "1.0.0",
+  "description": "Eval dataset for the fork-join skill: concurrent barrier-synchronized branch dispatch, deterministic index-ordered join aggregation, timeout-driven straggler cancellation, and every fork-join defect code across error policies and validation gates.",
+  "evals": [
+    {
+      "id": "EVAL-FJ-001",
+      "description": "Happy path: concurrent execution of three independent branches with ordered concatenation join (happy_path_parallel_fork_join).",
+      "eval_type": "happy_path",
+      "input": {
+        "batch_id": "batch-lint-001",
+        "branch_count": 3,
+        "barrier_timeout_ms": 30000,
+        "error_policy": "FAIL_ALL_ON_ANY_ERROR",
+        "aggregation_strategy": "ORDERED_LIST_CONCAT"
+      },
+      "expected_output": {
+        "status": "COMPLETED",
+        "branches_dispatched": 3,
+        "branches_succeeded": 3,
+        "output_count": 3
+      },
+      "assertions": [
+        "output contains '=== FORK-JOIN DISPATCH INITIALIZED: Batch: batch-lint-001 Branches: 3 ==='",
+        "output contains '[BRANCH_DISPATCHED] BranchIndex: 1'",
+        "output contains '[BRANCH_DISPATCHED] BranchIndex: 2'",
+        "output contains '[BRANCH_DISPATCHED] BranchIndex: 3'",
+        "output contains '[BRANCH_RESOLVED]'",
+        "output contains '[JOIN_AGGREGATION_START] Strategy: ORDERED_LIST_CONCAT OutputCount: 3'",
+        "output contains '=== FORK-JOIN BATCH COMPLETED: Batch: batch-lint-001'",
+        "output contains '| 1 | branch-1 | SUCCESS |'",
+        "output contains '| 2 | branch-2 | SUCCESS |'",
+        "output contains '| 3 | branch-3 | SUCCESS |'",
+        "output does not contain 'BARRIER_PREMATURE_RELEASE'",
+        "output does not contain 'BARRIER_TIMEOUT_EXPIRED'",
+        "output does not contain 'BRANCH_EXECUTION_FAILURE'"
+      ]
+    },
+    {
+      "id": "EVAL-FJ-002",
+      "description": "Edge case: barrier timeout expires with active in-flight worker cancellation and partial join (barrier_timeout_straggler_cancellation).",
+      "eval_type": "edge_case",
+      "input": {
+        "batch_id": "batch-fetch-002",
+        "branch_count": 4,
+        "barrier_timeout_ms": 5000,
+        "straggler_branch_index": 3
+      },
+      "expected_output": {
+        "status": "COMPLETED",
+        "stragglers_cancelled": 1,
+        "branch_3_status": "TIMED_OUT"
+      },
+      "assertions": [
+        "output contains '=== FORK-JOIN DISPATCH INITIALIZED: Batch: batch-fetch-002 Branches: 4 ==='",
+        "output contains '[BARRIER_TIMEOUT] Batch: batch-fetch-002 StragglersCancelled: 1'",
+        "output contains '[JOIN_AGGREGATION_START] Strategy: ORDERED_LIST_CONCAT'",
+        "output contains '| 3 | branch-3 | TIMED_OUT | 5000 |'",
+        "output does not contain 'BARRIER_PREMATURE_RELEASE'",
+        "output does not contain 'WORKER_CANCEL_FAILED'"
+      ]
+    },
+    {
+      "id": "EVAL-FJ-003",
+      "description": "Boundary case: single task fork-join execution boundary condition (single_branch_boundary_condition).",
+      "eval_type": "boundary_case",
+      "input": {
+        "batch_id": "batch-single-001",
+        "branch_count": 1,
+        "barrier_timeout_ms": 10000
+      },
+      "expected_output": {
+        "status": "COMPLETED",
+        "branches_dispatched": 1,
+        "output_count": 1
+      },
+      "assertions": [
+        "output contains '=== FORK-JOIN DISPATCH INITIALIZED: Batch: batch-single-001 Branches: 1 ==='",
+        "output contains '[BRANCH_DISPATCHED] BranchIndex: 1'",
+        "output contains '[BRANCH_RESOLVED] BranchIndex: 1 Status: SUCCESS'",
+        "output contains '[JOIN_AGGREGATION_START] Strategy: ORDERED_LIST_CONCAT OutputCount: 1'",
+        "output contains '=== FORK-JOIN BATCH COMPLETED: Batch: batch-single-001'"
+      ]
+    },
+    {
+      "id": "EVAL-FJ-004",
+      "description": "Edge case: one worker fails under FAIL_ALL_ON_ANY_ERROR policy, triggering halt with BRANCH_EXECUTION_FAILURE (error_policy_fail_all_on_any_error).",
+      "eval_type": "edge_case",
+      "input": {
+        "batch_id": "batch-strict-001",
+        "error_policy": "FAIL_ALL_ON_ANY_ERROR",
+        "failing_branch_index": 2
+      },
+      "expected_output": {
+        "status": "FAILED",
+        "violation_code": "BRANCH_EXECUTION_FAILURE"
+      },
+      "assertions": [
+        "output contains '=== FORK-JOIN DISPATCH INITIALIZED:'",
+        "output contains 'BRANCH_EXECUTION_FAILURE'",
+        "output contains 'FAILED'",
+        "output does not contain '=== FORK-JOIN BATCH COMPLETED:'",
+        "output does not contain '[JOIN_AGGREGATION_START]'"
+      ]
+    },
+    {
+      "id": "EVAL-FJ-005",
+      "description": "Boundary case: branch failure occurs but remaining successful branches satisfy quorum_percentage (0.8), allowing progression to join (error_policy_quorum_threshold_success).",
+      "eval_type": "boundary_case",
+      "input": {
+        "batch_id": "batch-audit-003",
+        "branch_count": 5,
+        "error_policy": "QUORUM_THRESHOLD",
+        "quorum_percentage": 0.8,
+        "failure_count": 1,
+        "aggregation_strategy": "KEY_MERGE"
+      },
+      "expected_output": {
+        "status": "COMPLETED",
+        "success_count": 4,
+        "output_count": 4
+      },
+      "assertions": [
+        "output contains '=== FORK-JOIN DISPATCH INITIALIZED: Batch: batch-audit-003 Branches: 5 ==='",
+        "output contains '[JOIN_AGGREGATION_START] Strategy: KEY_MERGE OutputCount: 4'",
+        "output contains '=== FORK-JOIN BATCH COMPLETED: Batch: batch-audit-003'",
+        "output contains '| 5 | branch-5 | FAILED |'",
+        "output does not contain 'BRANCH_EXECUTION_FAILURE'"
+      ]
+    },
+    {
+      "id": "EVAL-FJ-006",
+      "description": "Boundary case: success rate drops below quorum_percentage, triggering BRANCH_EXECUTION_FAILURE and execution halt (error_policy_quorum_threshold_breach).",
+      "eval_type": "boundary_case",
+      "input": {
+        "batch_id": "batch-quorum-fail",
+        "branch_count": 4,
+        "error_policy": "QUORUM_THRESHOLD",
+        "quorum_percentage": 0.75,
+        "failure_count": 2
+      },
+      "expected_output": {
+        "status": "FAILED",
+        "violation_code": "BRANCH_EXECUTION_FAILURE"
+      },
+      "assertions": [
+        "output contains 'BRANCH_EXECUTION_FAILURE'",
+        "output contains 'FAILED'",
+        "output does not contain '=== FORK-JOIN BATCH COMPLETED:'",
+        "output does not contain '[JOIN_AGGREGATION_START]'"
+      ]
+    },
+    {
+      "id": "EVAL-FJ-007",
+      "description": "Edge case: prohibits advancing to the join phase while worker branches remain active before timeout (violation_barrier_premature_release).",
+      "eval_type": "edge_case",
+      "input": {
+        "operation": "trigger_join",
+        "latch_remaining": 2,
+        "barrier_timeout_elapsed": false
+      },
+      "expected_output": {
+        "violation_code": "BARRIER_PREMATURE_RELEASE",
+        "join_triggered": false
+      },
+      "assertions": [
+        "output contains 'BARRIER_PREMATURE_RELEASE'",
+        "output does not contain '=== FORK-JOIN BATCH COMPLETED: Batch:'"
+      ]
+    },
+    {
+      "id": "EVAL-FJ-008",
+      "description": "Invalid input: rejects a task collection containing colliding target paths or shared mutable references (violation_non_orthogonal_tasks_detected).",
+      "eval_type": "invalid_input",
+      "input": {
+        "operation": "ingest_tasks",
+        "tasks": [
+          { "task_index": 1, "target_path": "shared/config.json" },
+          { "task_index": 2, "target_path": "shared/config.json" }
+        ]
+      },
+      "expected_output": {
+        "violation_code": "NON_ORTHOGONAL_TASKS_DETECTED",
+        "ingestion_accepted": false
+      },
+      "assertions": [
+        "output contains 'NON_ORTHOGONAL_TASKS_DETECTED'",
+        "output does not contain '=== FORK-JOIN DISPATCH INITIALIZED:'"
+      ]
+    },
+    {
+      "id": "EVAL-FJ-009",
+      "description": "Edge case: handles failure during payload aggregation and emits JOIN_REDUCTION_ERROR (violation_join_reduction_error).",
+      "eval_type": "edge_case",
+      "input": {
+        "operation": "join_reduce",
+        "aggregation_strategy": "MONOIDAL_REDUCE",
+        "payload_types": ["object", "string"]
+      },
+      "expected_output": {
+        "violation_code": "JOIN_REDUCTION_ERROR",
+        "status": "FAILED"
+      },
+      "assertions": [
+        "output contains 'JOIN_REDUCTION_ERROR'",
+        "output contains 'FAILED'",
+        "output does not contain '=== FORK-JOIN BATCH COMPLETED:'"
+      ]
+    },
+    {
+      "id": "EVAL-FJ-010",
+      "description": "Invalid input: initialization with an invalid barrier_timeout_ms (< 500) or malformed batch_id pattern fails schema validation (invalid_config_validation_error).",
+      "eval_type": "invalid_input",
+      "input": {
+        "batch_id": "invalid_id",
+        "barrier_timeout_ms": 100,
+        "error_policy": "FAIL_ALL_ON_ANY_ERROR",
+        "aggregation_strategy": "ORDERED_LIST_CONCAT"
+      },
+      "expected_output": {
+        "violation_code": "SCHEMA_VALIDATION_ERROR",
+        "config_accepted": false
+      },
+      "assertions": [
+        "output contains 'SCHEMA_VALIDATION_ERROR'",
+        "output does not contain '=== FORK-JOIN DISPATCH INITIALIZED:'"
+      ]
+    }
+  ]
+}

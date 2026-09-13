@@ -1,0 +1,159 @@
+{
+  "skill_name": "finite-state-machine",
+  "version": "1.0.0",
+  "description": "Eval dataset for the finite-state-machine skill: deterministic multi-state lifecycle transitions, guard evaluation, atomic entry/exit action failures, bounded loop-limit enforcement, and FSM definition validation.",
+  "evals": [
+    {
+      "id": "EVAL-FSM-001",
+      "description": "Happy path: deterministic progression through all declared states to terminal COMPLETED state with valid guards and atomic actions (happy_path_full_fsm_lifecycle).",
+      "eval_type": "happy_path",
+      "input": {
+        "fsm_id": "fsm-refactor",
+        "initial_state": "IDLE",
+        "events": ["START_WORKFLOW", "PLAN_APPROVED", "TASKS_DONE", "VERIFY_PASS"]
+      },
+      "expected_output": {
+        "final_state": "COMPLETED",
+        "transition_count": 4,
+        "violation_code": null
+      },
+      "assertions": [
+        "output contains '=== FSM INITIALIZED: fsm-refactor InitialState: IDLE ==='",
+        "output contains '[STATE_TRANSITION] FSM: fsm-refactor From: IDLE Event: START_WORKFLOW To: PLANNING'",
+        "output contains '[STATE_TRANSITION] FSM: fsm-refactor From: PLANNING Event: PLAN_APPROVED To: EXECUTING'",
+        "output contains '[STATE_TRANSITION] FSM: fsm-refactor From: EXECUTING Event: TASKS_DONE To: VERIFYING'",
+        "output contains '[STATE_TRANSITION] FSM: fsm-refactor From: VERIFYING Event: VERIFY_PASS To: COMPLETED'",
+        "output contains '=== FSM TERMINATED: fsm-refactor FinalState: COMPLETED Count: 4 ==='",
+        "output does not contain 'UNAUTHORIZED_TRANSITION_ATTEMPT'",
+        "output does not contain 'GUARD_EVALUATION_FAILED'",
+        "output does not contain 'INFINITE_LOOP_DETECTED'",
+        "output does not contain '=== FSM TERMINATED: fsm-refactor FinalState: FAILED'"
+      ]
+    },
+    {
+      "id": "EVAL-FSM-002",
+      "description": "Invalid input: attempt to execute an undefined or illegal transition triggers UNAUTHORIZED_TRANSITION_ATTEMPT and halts execution (unauthorized_transition_blocked).",
+      "eval_type": "invalid_input",
+      "input": {
+        "fsm_id": "fsm-deploy-pipeline",
+        "current_state": "PLANNING",
+        "event_name": "DEPLOY_CODE"
+      },
+      "expected_output": {
+        "violation_code": "UNAUTHORIZED_TRANSITION_ATTEMPT",
+        "state_changed": false
+      },
+      "assertions": [
+        "output contains '[EVENT_RECEIVED] FSM: fsm-deploy-pipeline Event: DEPLOY_CODE State: PLANNING'",
+        "output contains '\"violation_code\": \"UNAUTHORIZED_TRANSITION_ATTEMPT\"'",
+        "output contains 'No registered transition from state PLANNING on event DEPLOY_CODE'",
+        "output does not contain '[STATE_TRANSITION] FSM: fsm-deploy-pipeline From: PLANNING Event: DEPLOY_CODE To: DEPLOYED'",
+        "output does not contain '=== FSM TERMINATED: fsm-deploy-pipeline FinalState: COMPLETED'"
+      ]
+    },
+    {
+      "id": "EVAL-FSM-003",
+      "description": "Edge case: transition lookup succeeds but boolean guard evaluation returns false, discarding the event and keeping the current state (guard_evaluation_failure_blocks_transition).",
+      "eval_type": "edge_case",
+      "input": {
+        "fsm_id": "fsm-refactor",
+        "current_state": "VERIFYING",
+        "event_name": "VERIFY_PASS",
+        "payload": { "all_checks_passed": false }
+      },
+      "expected_output": {
+        "violation_code": "GUARD_EVALUATION_FAILED",
+        "state_changed": false,
+        "current_state": "VERIFYING"
+      },
+      "assertions": [
+        "output contains '[EVENT_RECEIVED] FSM: fsm-refactor Event: VERIFY_PASS State: VERIFYING'",
+        "output contains '[TRANSITION_BLOCKED] FSM: fsm-refactor Event: VERIFY_PASS Reason: Guard evaluation failed'",
+        "output contains '\"violation_code\": \"GUARD_EVALUATION_FAILED\"'",
+        "output does not contain '[STATE_TRANSITION] FSM: fsm-refactor From: VERIFYING Event: VERIFY_PASS To: COMPLETED'",
+        "output does not contain '=== FSM TERMINATED: fsm-refactor FinalState: COMPLETED'"
+      ]
+    },
+    {
+      "id": "EVAL-FSM-004",
+      "description": "Edge case: failure during atomic exit action triggers EXIT_ACTION_FAILED and transitions the FSM to FAILED (atomic_exit_action_failure_halts).",
+      "eval_type": "edge_case",
+      "input": {
+        "fsm_id": "fsm-refactor",
+        "current_state": "PLANNING",
+        "event_name": "PLAN_APPROVED",
+        "on_exit_planning_throws": true
+      },
+      "expected_output": {
+        "violation_code": "EXIT_ACTION_FAILED",
+        "final_state": "FAILED"
+      },
+      "assertions": [
+        "output contains '[EVENT_RECEIVED] FSM: fsm-refactor Event: PLAN_APPROVED State: PLANNING'",
+        "output contains '\"violation_code\": \"EXIT_ACTION_FAILED\"'",
+        "output contains '[STATE_TRANSITION] FSM: fsm-refactor From: PLANNING Event: PLAN_APPROVED To: FAILED'",
+        "output does not contain '[STATE_TRANSITION] FSM: fsm-refactor From: PLANNING Event: PLAN_APPROVED To: EXECUTING'",
+        "output does not contain '=== FSM TERMINATED: fsm-refactor FinalState: COMPLETED'"
+      ]
+    },
+    {
+      "id": "EVAL-FSM-005",
+      "description": "Edge case: failure during atomic entry action triggers ENTRY_ACTION_FAILED and transitions the FSM to FAILED (atomic_entry_action_failure_halts).",
+      "eval_type": "edge_case",
+      "input": {
+        "fsm_id": "fsm-refactor",
+        "current_state": "PLANNING",
+        "event_name": "PLAN_APPROVED",
+        "on_enter_executing_throws": true
+      },
+      "expected_output": {
+        "violation_code": "ENTRY_ACTION_FAILED",
+        "final_state": "FAILED"
+      },
+      "assertions": [
+        "output contains '\"violation_code\": \"ENTRY_ACTION_FAILED\"'",
+        "output contains '[STATE_TRANSITION] FSM: fsm-refactor From: PLANNING Event: PLAN_APPROVED To: FAILED'",
+        "output does not contain '=== FSM TERMINATED: fsm-refactor FinalState: COMPLETED'"
+      ]
+    },
+    {
+      "id": "EVAL-FSM-006",
+      "description": "Boundary case: FSM cycling between operational states exceeds the max_transitions bound, tripping the INFINITE_LOOP_DETECTED defect (infinite_loop_detection_bound_exceeded).",
+      "eval_type": "boundary_case",
+      "input": {
+        "fsm_id": "fsm-loop-tester",
+        "max_transitions": 10,
+        "cycle_states": ["EXECUTING", "VERIFYING"],
+        "transition_attempts": 11
+      },
+      "expected_output": {
+        "violation_code": "INFINITE_LOOP_DETECTED",
+        "final_state": "FAILED"
+      },
+      "assertions": [
+        "output contains '\"violation_code\": \"INFINITE_LOOP_DETECTED\"'",
+        "output contains '=== FSM TERMINATED: fsm-loop-tester FinalState: FAILED'",
+        "output does not contain '=== FSM TERMINATED: fsm-loop-tester FinalState: COMPLETED'"
+      ]
+    },
+    {
+      "id": "EVAL-FSM-007",
+      "description": "Invalid input: validation detects a dead-end state with zero outgoing transitions that is not declared in terminal_states (undeclared_terminal_state_rejection).",
+      "eval_type": "invalid_input",
+      "input": {
+        "fsm_id": "fsm-validate-only",
+        "states": ["IDLE", "PROCESSING", "STUCK", "COMPLETED"],
+        "terminal_states": ["COMPLETED"],
+        "dead_end_state": "STUCK"
+      },
+      "expected_output": {
+        "violation_code": "UNDECLARED_TERMINAL_STATE",
+        "validation_passed": false
+      },
+      "assertions": [
+        "output contains '\"violation_code\": \"UNDECLARED_TERMINAL_STATE\"'",
+        "output does not contain '=== FSM INITIALIZED:'"
+      ]
+    }
+  ]
+}

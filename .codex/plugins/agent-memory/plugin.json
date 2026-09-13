@@ -1,0 +1,5 @@
+{
+  "name": "agent-memory",
+  "version": "1.1.0",
+  "description": "Semantic A2A Blackboard engine backed by SQLite for decoupled multi-agent coordination across workspaces."
+}

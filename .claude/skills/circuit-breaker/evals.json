@@ -1,0 +1,185 @@
+{
+  "skill_name": "circuit-breaker",
+  "version": "1.0.0",
+  "description": "Eval dataset for the circuit-breaker skill: CLOSED/OPEN/HALF_OPEN state transitions, consecutive-failure threshold tripping, cooldown canary probing, fallback dispatch, call-timeout accounting, and configuration validation.",
+  "evals": [
+    {
+      "id": "EVAL-CB-001",
+      "description": "Happy path: normal operation execution when circuit is CLOSED with zero consecutive errors, resulting in immediate execution and error counter reset (happy_path_closed_state_success).",
+      "eval_type": "happy_path",
+      "input": {
+        "circuit_id": "cb-search-api",
+        "target_name": "search_web",
+        "failure_threshold": 3,
+        "cooldown_period_ms": 30000,
+        "circuit_state_before": "CLOSED",
+        "consecutive_failures_before": 0
+      },
+      "expected_output": {
+        "circuit_state": "CLOSED",
+        "consecutive_failures": 0,
+        "call_allowed": true
+      },
+      "assertions": [
+        "output contains '=== CIRCUIT BREAKER REGISTERED: cb-search-api Target: search_web ==='",
+        "output contains '[CIRCUIT_INVOKE] Circuit: cb-search-api State: CLOSED'",
+        "output contains 'consecutive_failures = 0'",
+        "output does not contain '=== CIRCUIT TRIPPED TO OPEN:'",
+        "output does not contain '[CIRCUIT_BLOCKED]'",
+        "output does not contain 'CIRCUIT_TRIPPED'"
+      ]
+    },
+    {
+      "id": "EVAL-CB-002",
+      "description": "Boundary case: repeated failures reach failure_threshold (3), tripping the circuit from CLOSED to OPEN and immediately routing to fallback (consecutive_failures_trips_to_open).",
+      "eval_type": "boundary_case",
+      "input": {
+        "circuit_id": "cb-database-query",
+        "target_name": "query_orders",
+        "consecutive_failures_before": 2,
+        "failure_threshold": 3,
+        "outcome": "FAILURE"
+      },
+      "expected_output": {
+        "circuit_state_before": "CLOSED",
+        "circuit_state_after": "OPEN",
+        "consecutive_failures_after": 3,
+        "fallback_executed": true
+      },
+      "assertions": [
+        "output contains '[CIRCUIT_INVOKE] Circuit: cb-database-query State: CLOSED'",
+        "output contains '=== CIRCUIT TRIPPED TO OPEN: cb-database-query ConsecutiveFailures: 3 ==='",
+        "output contains 'CIRCUIT_TRIPPED'",
+        "output contains '[FALLBACK_EXECUTED] Circuit: cb-database-query'",
+        "output does not contain '[CIRCUIT_RECOVERED]'"
+      ]
+    },
+    {
+      "id": "EVAL-CB-003",
+      "description": "Edge case: an invocation arrives while the circuit is OPEN and the cooldown period is still active, fast-failing and bypassing the target operation completely (open_state_diverts_to_fallback).",
+      "eval_type": "edge_case",
+      "input": {
+        "circuit_id": "cb-database-query",
+        "target_name": "query_orders",
+        "circuit_state": "OPEN",
+        "cooldown_remaining_ms": 18400
+      },
+      "expected_output": {
+        "call_blocked": true,
+        "fallback_executed": true,
+        "fallback_header": "X-Circuit-Fallback: TRUE"
+      },
+      "assertions": [
+        "output contains '[CIRCUIT_BLOCKED] Circuit: cb-database-query Reason: Circuit is OPEN'",
+        "output contains '[FALLBACK_EXECUTED] Circuit: cb-database-query'",
+        "output contains 'X-Circuit-Fallback: TRUE'",
+        "output does not contain '=== CIRCUIT TRIPPED TO OPEN:'",
+        "output does not contain '[CIRCUIT_CANARY_INIT]'"
+      ]
+    },
+    {
+      "id": "EVAL-CB-004",
+      "description": "Happy path: the cooldown timer expires, the circuit enters HALF_OPEN, permits a single canary probe which succeeds, and restores the circuit to CLOSED (cooldown_half_open_canary_recovery).",
+      "eval_type": "happy_path",
+      "input": {
+        "circuit_id": "cb-payment-gateway",
+        "target_name": "payment-gateway",
+        "circuit_state": "OPEN",
+        "cooldown_elapsed": true,
+        "canary_outcome": "SUCCESS"
+      },
+      "expected_output": {
+        "circuit_state_after": "CLOSED",
+        "canary_probe_result": "SUCCESS"
+      },
+      "assertions": [
+        "output contains '[CIRCUIT_CANARY_INIT] Circuit: cb-payment-gateway State: HALF_OPEN'",
+        "output contains '[CIRCUIT_RECOVERED] Circuit: cb-payment-gateway Target: payment-gateway resumed normal operation'",
+        "output contains 'state = CLOSED'",
+        "output does not contain '[CANARY_PROBE_FAILED]'",
+        "output does not contain '=== CIRCUIT TRIPPED TO OPEN:'"
+      ]
+    },
+    {
+      "id": "EVAL-CB-005",
+      "description": "Edge case: the cooldown expires, a single canary probe is attempted in HALF_OPEN but fails, re-tripping the circuit to OPEN and triggering fallback (cooldown_half_open_canary_failure).",
+      "eval_type": "edge_case",
+      "input": {
+        "circuit_id": "cb-payment-gateway",
+        "target_name": "payment-gateway",
+        "circuit_state": "OPEN",
+        "cooldown_elapsed": true,
+        "canary_outcome": "FAILURE",
+        "error": "server_error"
+      },
+      "expected_output": {
+        "circuit_state_after": "OPEN",
+        "canary_probe_result": "FAILURE",
+        "fallback_executed": true
+      },
+      "assertions": [
+        "output contains '[CIRCUIT_CANARY_INIT] Circuit: cb-payment-gateway State: HALF_OPEN'",
+        "output contains '[CANARY_PROBE_FAILED] Circuit: cb-payment-gateway'",
+        "output contains 'CANARY_PROBE_FAILED'",
+        "output contains '[FALLBACK_EXECUTED] Circuit: cb-payment-gateway'",
+        "output does not contain '[CIRCUIT_RECOVERED]'"
+      ]
+    },
+    {
+      "id": "EVAL-CB-006",
+      "description": "Edge case: when a canary probe is already in-flight in HALF_OPEN, a subsequent concurrent request is rejected and routed directly to fallback (concurrent_probe_rejection_in_half_open).",
+      "eval_type": "edge_case",
+      "input": {
+        "circuit_id": "cb-payment-gateway",
+        "circuit_state": "HALF_OPEN",
+        "canary_probe_in_flight": true
+      },
+      "expected_output": {
+        "request_rejected": true,
+        "fallback_executed": true
+      },
+      "assertions": [
+        "output contains '[FALLBACK_EXECUTED] Circuit: cb-payment-gateway'",
+        "output contains 'X-Circuit-Fallback: TRUE'",
+        "output does not contain '[CIRCUIT_CANARY_INIT]'"
+      ]
+    },
+    {
+      "id": "EVAL-CB-007",
+      "description": "Boundary case: an operation takes longer than call_timeout_ms (5000ms configured, 6000ms actual), raising CALL_TIMEOUT_EXCEEDED and triggering failure accounting (call_timeout_exceeded).",
+      "eval_type": "boundary_case",
+      "input": {
+        "circuit_id": "cb-database-query",
+        "target_name": "long_query",
+        "call_timeout_ms": 5000,
+        "actual_duration_ms": 6000
+      },
+      "expected_output": {
+        "defect_code": "CALL_TIMEOUT_EXCEEDED",
+        "fallback_executed": true
+      },
+      "assertions": [
+        "output contains 'CALL_TIMEOUT_EXCEEDED'",
+        "output contains '[FALLBACK_EXECUTED] Circuit: cb-database-query'",
+        "output does not contain '[CIRCUIT_RECOVERED]'"
+      ]
+    },
+    {
+      "id": "EVAL-CB-008",
+      "description": "Invalid input: initialization with an invalid failure_threshold (zero) and an invalid circuit_id pattern halts with CONFIG_VALIDATION_ERROR (invalid_configuration_halt).",
+      "eval_type": "invalid_input",
+      "input": {
+        "circuit_id": "invalid-id",
+        "failure_threshold": 0
+      },
+      "expected_output": {
+        "defect_code": "CONFIG_VALIDATION_ERROR",
+        "circuit_registered": false
+      },
+      "assertions": [
+        "output contains 'CONFIG_VALIDATION_ERROR'",
+        "output does not contain '=== CIRCUIT BREAKER REGISTERED:'"
+      ]
+    }
+  ]
+}

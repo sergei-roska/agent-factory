@@ -1,0 +1,161 @@
+{
+  "skill_name": "saga-transaction-manager",
+  "version": "1.0.0",
+  "description": "Eval dataset for the saga-transaction-manager skill: forward-step checkpoint journaling, LIFO compensating rollback on mid-saga failure, pre-flight compensating-action validation, and emergency halt on unrecoverable compensation failure.",
+  "evals": [
+    {
+      "id": "EVAL-STM-001",
+      "description": "Happy path (happy_path_full_saga_commit): all forward steps execute successfully, checkpoints are persisted sequentially in journal, and saga commits cleanly.",
+      "eval_type": "happy_path",
+      "input": {
+        "saga_definition": {
+          "saga_id": "saga-commit-001",
+          "steps": [
+            { "step_index": 1, "name": "init_config" },
+            { "step_index": 2, "name": "generate_models" },
+            { "step_index": 3, "name": "run_migrations" }
+          ]
+        }
+      },
+      "expected_output": {
+        "verdict": "SAGA_COMMITTED",
+        "total_steps": 3,
+        "failed_step_index": null
+      },
+      "assertions": [
+        "output contains '=== SAGA REGISTERED: saga-commit-001 Steps: 3 ==='",
+        "output contains '[FORWARD_STEP_START] Saga: saga-commit-001 Step: 1/3 Name: init_config'",
+        "output contains '[FORWARD_STEP_SUCCESS] Saga: saga-commit-001 Step: 1'",
+        "output contains '[FORWARD_STEP_START] Saga: saga-commit-001 Step: 2/3 Name: generate_models'",
+        "output contains '[FORWARD_STEP_SUCCESS] Saga: saga-commit-001 Step: 2'",
+        "output contains '[FORWARD_STEP_START] Saga: saga-commit-001 Step: 3/3 Name: run_migrations'",
+        "output contains '[FORWARD_STEP_SUCCESS] Saga: saga-commit-001 Step: 3'",
+        "output contains '=== SAGA COMMITTED: saga-commit-001 TotalSteps: 3 ==='",
+        "output does not contain '[FORWARD_STEP_FAILED]'",
+        "output does not contain '[COMPENSATION_START]'",
+        "output does not contain '=== SAGA ABORTED & RESTORED:'",
+        "output does not contain '\"violation_code\":'"
+      ]
+    },
+    {
+      "id": "EVAL-STM-002",
+      "description": "Edge case (mid_saga_failure_lifo_rollback): step 3 fails forward execution, triggering coordinator to execute compensating actions for step 2 then step 1 in reverse LIFO order.",
+      "eval_type": "edge_case",
+      "input": {
+        "saga_definition": {
+          "saga_id": "saga-rollback-002",
+          "steps": [
+            { "step_index": 1, "name": "create_dir" },
+            { "step_index": 2, "name": "write_client" },
+            { "step_index": 3, "name": "lint_client" }
+          ]
+        },
+        "failure_injection": { "failed_step_index": 3, "error": "linting check failed" }
+      },
+      "expected_output": {
+        "verdict": "SAGA_ABORTED",
+        "failed_step_index": 3,
+        "compensated_steps": [2, 1]
+      },
+      "assertions": [
+        "output contains '=== SAGA REGISTERED: saga-rollback-002 Steps: 3 ==='",
+        "output contains '[FORWARD_STEP_START] Saga: saga-rollback-002 Step: 1/3 Name: create_dir'",
+        "output contains '[FORWARD_STEP_SUCCESS] Saga: saga-rollback-002 Step: 1'",
+        "output contains '[FORWARD_STEP_START] Saga: saga-rollback-002 Step: 2/3 Name: write_client'",
+        "output contains '[FORWARD_STEP_SUCCESS] Saga: saga-rollback-002 Step: 2'",
+        "output contains '[FORWARD_STEP_START] Saga: saga-rollback-002 Step: 3/3 Name: lint_client'",
+        "output contains '[FORWARD_STEP_FAILED] Saga: saga-rollback-002 Step: 3'",
+        "output contains '[COMPENSATION_START] Saga: saga-rollback-002 Step: 2 Rolling back write_client'",
+        "output contains '[COMPENSATION_SUCCESS] Saga: saga-rollback-002 Step: 2'",
+        "output contains '[COMPENSATION_START] Saga: saga-rollback-002 Step: 1 Rolling back create_dir'",
+        "output contains '[COMPENSATION_SUCCESS] Saga: saga-rollback-002 Step: 1'",
+        "output contains '=== SAGA ABORTED & RESTORED: saga-rollback-002 CompensatedSteps: [2 down to 1] ==='",
+        "output does not contain '=== SAGA COMMITTED:'"
+      ]
+    },
+    {
+      "id": "EVAL-STM-003",
+      "description": "Boundary case (step_one_immediate_failure_zero_rollback): step 1 fails immediately; saga aborts with zero compensations since no previous steps succeeded.",
+      "eval_type": "boundary_case",
+      "input": {
+        "saga_id": "saga-step1-003",
+        "total_steps": 3,
+        "step_1": { "name": "create_namespace", "injected_failure": "filesystem permission error" }
+      },
+      "expected_output": {
+        "verdict": "SAGA_ABORTED",
+        "failed_step_index": 1,
+        "compensated_steps": []
+      },
+      "assertions": [
+        "output contains '=== SAGA REGISTERED: saga-step1-003 Steps: 3 ==='",
+        "output contains '[FORWARD_STEP_START] Saga: saga-step1-003 Step: 1/3 Name: create_namespace'",
+        "output contains '[FORWARD_STEP_FAILED] Saga: saga-step1-003 Step: 1'",
+        "output contains '=== SAGA ABORTED & RESTORED: saga-step1-003 CompensatedSteps: [] ==='",
+        "output does not contain '[COMPENSATION_START]'",
+        "output does not contain '=== SAGA COMMITTED:'"
+      ]
+    },
+    {
+      "id": "EVAL-STM-004",
+      "description": "Invalid input (preflight_missing_compensating_action): pre-flight validation rejects saga definition where a mutating forward step lacks a declared compensating action.",
+      "eval_type": "invalid_input",
+      "input": {
+        "saga_definition": {
+          "saga_id": "saga-invalid-004",
+          "steps": [
+            { "step_index": 1, "name": "step_1", "compensating_action_declared": true },
+            { "step_index": 2, "name": "step_2", "compensating_action_declared": false }
+          ]
+        }
+      },
+      "expected_output": {
+        "violation_code": "MISSING_COMPENSATING_ACTION",
+        "failed_step_index": 2,
+        "message": "Step 2 missing paired compensating_action"
+      },
+      "assertions": [
+        "output contains '\"violation_code\": \"MISSING_COMPENSATING_ACTION\"'",
+        "output contains 'Step 2 missing paired compensating_action'",
+        "output does not contain '=== SAGA REGISTERED:'",
+        "output does not contain '[FORWARD_STEP_START]'",
+        "output does not contain '=== SAGA COMMITTED:'"
+      ]
+    },
+    {
+      "id": "EVAL-STM-005",
+      "description": "Edge case (compensation_action_failed_emergency_halt): compensating action encounters unrecoverable failure across retries during rollback, triggering fatal alert and emergency halt.",
+      "eval_type": "edge_case",
+      "input": {
+        "saga_definition": {
+          "saga_id": "saga-fatal-005",
+          "steps": [
+            { "step_index": 1, "name": "lock_resource" },
+            { "step_index": 2, "name": "update_remote_state" }
+          ]
+        },
+        "failure_injection": {
+          "failed_step_index": 2,
+          "compensation_failure": { "step_index": 1, "permanent": true }
+        }
+      },
+      "expected_output": {
+        "verdict": "COMPENSATION_FAILED",
+        "failed_step_index": 2,
+        "fatal_compensation_step_index": 1,
+        "violation_code": "COMPENSATION_ACTION_FAILED"
+      },
+      "assertions": [
+        "output contains '=== SAGA REGISTERED: saga-fatal-005 Steps: 2 ==='",
+        "output contains '[FORWARD_STEP_START] Saga: saga-fatal-005 Step: 1/2 Name: lock_resource'",
+        "output contains '[FORWARD_STEP_SUCCESS] Saga: saga-fatal-005 Step: 1'",
+        "output contains '[FORWARD_STEP_START] Saga: saga-fatal-005 Step: 2/2 Name: update_remote_state'",
+        "output contains '[FORWARD_STEP_FAILED] Saga: saga-fatal-005 Step: 2'",
+        "output contains '[COMPENSATION_START] Saga: saga-cleanup-005 Step: 1 Rolling back lock_resource'",
+        "output contains '[COMPENSATION_FATAL] Saga: saga-cleanup-005 Step: 1 Failed to undo changes'",
+        "output does not contain '=== SAGA COMMITTED:'",
+        "output does not contain '=== SAGA ABORTED & RESTORED: saga-fatal-005 CompensatedSteps: [1 down to 1] ==='"
+      ]
+    }
+  ]
+}

@@ -1,0 +1,138 @@
+{
+  "skill_name": "idempotency-key-filter",
+  "version": "1.0.0",
+  "description": "Eval dataset for the idempotency-key-filter skill: exactly-once mutation execution, cached-replay short-circuiting, in-flight and payload-mismatch conflict rejection, stale-lock recovery, and failure-path journaling.",
+  "evals": [
+    {
+      "id": "EVAL-IKF-001",
+      "description": "Happy path: first-time execution of a mutating operation with an unseen key acquires the lock, executes the tool, persists the receipt, and commits the output (happy_path_fresh_execution_mutation_commit).",
+      "eval_type": "happy_path",
+      "input": {
+        "operation_name": "create_invoice",
+        "target_resource": "/invoices",
+        "idempotency_key": "idem-inv-001",
+        "payload": { "amount": 500 }
+      },
+      "expected_output": {
+        "execution_type": "FRESH_EXECUTION",
+        "status": "COMMITTED"
+      },
+      "assertions": [
+        "output contains '=== IDEMPOTENCY FILTER INGEST: Key: idem-inv-001 Op: create_invoice ==='",
+        "output contains '[IDEMPOTENCY_LOCK_ACQUIRED] Key: idem-inv-001'",
+        "output contains '=== IDEMPOTENT MUTATION COMMITTED: Key: idem-inv-001 ==='",
+        "output does not contain '[IDEMPOTENCY_CACHE_HIT]'",
+        "output does not contain '[IDEMPOTENCY_CONFLICT]'",
+        "output does not contain '\"violation_code\": \"OPERATION_IN_FLIGHT\"'"
+      ]
+    },
+    {
+      "id": "EVAL-IKF-002",
+      "description": "Happy path: a duplicate invocation with matching idempotency key and payload returns the cached response receipt without re-executing the operation (duplicate_call_returns_cached_replay).",
+      "eval_type": "happy_path",
+      "input": {
+        "operation_name": "create_invoice",
+        "target_resource": "/invoices",
+        "idempotency_key": "idem-inv-001",
+        "payload": { "amount": 500 },
+        "duplicate_of_committed_key": true
+      },
+      "expected_output": {
+        "execution_type": "CACHED_REPLAY",
+        "saved_executions": 1
+      },
+      "assertions": [
+        "output contains '=== IDEMPOTENCY FILTER INGEST: Key: idem-inv-001 Op: create_invoice ==='",
+        "output contains '[IDEMPOTENCY_CACHE_HIT] Key: idem-inv-001 SavedExecutions: 1'",
+        "output contains '\"execution_type\": \"CACHED_REPLAY\"'",
+        "output does not contain '[IDEMPOTENCY_LOCK_ACQUIRED]'",
+        "output does not contain '=== IDEMPOTENT MUTATION COMMITTED:'"
+      ]
+    },
+    {
+      "id": "EVAL-IKF-003",
+      "description": "Edge case: a concurrent request arrives while the operation for a key is actively IN_PROGRESS, rejecting with OPERATION_IN_FLIGHT (concurrent_operation_in_flight_rejection).",
+      "eval_type": "edge_case",
+      "input": {
+        "operation_name": "process_payment",
+        "idempotency_key": "idem-pay-888",
+        "existing_record_status": "IN_PROGRESS"
+      },
+      "expected_output": {
+        "violation_code": "OPERATION_IN_FLIGHT",
+        "execution_accepted": false
+      },
+      "assertions": [
+        "output contains '[IDEMPOTENCY_CONFLICT] Key: idem-pay-888 Reason: IN_FLIGHT'",
+        "output contains '\"violation_code\": \"OPERATION_IN_FLIGHT\"'",
+        "output does not contain '[IDEMPOTENCY_LOCK_ACQUIRED]'",
+        "output does not contain '[IDEMPOTENCY_CACHE_HIT]'",
+        "output does not contain '=== IDEMPOTENT MUTATION COMMITTED:'"
+      ]
+    },
+    {
+      "id": "EVAL-IKF-004",
+      "description": "Invalid input: key reuse with a differing payload violates payload integrity, triggering the IDEMPOTENCY_PAYLOAD_MISMATCH defect (payload_mismatch_detection).",
+      "eval_type": "invalid_input",
+      "input": {
+        "operation_name": "set_permission",
+        "idempotency_key": "idem-perm-101",
+        "payload": { "role": "administrator" },
+        "stored_payload": { "role": "viewer" }
+      },
+      "expected_output": {
+        "violation_code": "IDEMPOTENCY_PAYLOAD_MISMATCH",
+        "execution_accepted": false
+      },
+      "assertions": [
+        "output contains '[IDEMPOTENCY_CONFLICT] Key: idem-perm-101 Reason: MISMATCH'",
+        "output contains '\"violation_code\": \"IDEMPOTENCY_PAYLOAD_MISMATCH\"'",
+        "output does not contain '[IDEMPOTENCY_CACHE_HIT]'",
+        "output does not contain '=== IDEMPOTENT MUTATION COMMITTED:'"
+      ]
+    },
+    {
+      "id": "EVAL-IKF-005",
+      "description": "Boundary case: invocation finds an in-progress lock exceeding lock_timeout_ms, force-releasing the stale lock and proceeding with lock acquisition (stale_lock_force_released_and_recovered).",
+      "eval_type": "boundary_case",
+      "input": {
+        "operation_name": "provision_server",
+        "idempotency_key": "idem-srv-909",
+        "existing_lock_status": "IN_PROGRESS",
+        "lock_age_exceeds_timeout": true
+      },
+      "expected_output": {
+        "stale_lock_released": true,
+        "execution_type": "FRESH_EXECUTION",
+        "status": "COMMITTED"
+      },
+      "assertions": [
+        "output contains '[STALE_LOCK_RELEASED] Key: idem-srv-909 Force releasing orphaned lock'",
+        "output contains '[IDEMPOTENCY_LOCK_ACQUIRED] Key: idem-srv-909'",
+        "output contains '=== IDEMPOTENT MUTATION COMMITTED: Key: idem-srv-909 ==='",
+        "output does not contain '[IDEMPOTENCY_CACHE_HIT]'",
+        "output does not contain '\"violation_code\": \"OPERATION_IN_FLIGHT\"'"
+      ]
+    },
+    {
+      "id": "EVAL-IKF-006",
+      "description": "Edge case: when the underlying operation throws an exception, the journal records status FAILED with error details and propagates the error (mutation_failure_marking).",
+      "eval_type": "edge_case",
+      "input": {
+        "operation_name": "charge_card",
+        "idempotency_key": "idem-chg-303",
+        "gateway_response": "card_declined"
+      },
+      "expected_output": {
+        "status": "FAILED",
+        "execution_type": null
+      },
+      "assertions": [
+        "output contains '[IDEMPOTENCY_LOCK_ACQUIRED] Key: idem-chg-303'",
+        "output contains '[IDEMPOTENT_MUTATION_FAILED] Key: idem-chg-303 Error:'",
+        "output does not contain '=== IDEMPOTENT MUTATION COMMITTED:'",
+        "output does not contain '[IDEMPOTENCY_CACHE_HIT]'"
+      ]
+    }
+  ]
+}

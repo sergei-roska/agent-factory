@@ -1,0 +1,140 @@
+{
+  "skill_name": "copy-on-write",
+  "version": "1.0.0",
+  "description": "Eval dataset for the copy-on-write skill: baseline read passthrough, lazy shadow-copy duplication on first write, repeated shadow mutations, hypothesis-validation merge and discard gating, and baseline-mutation-breach interception.",
+  "evals": [
+    {
+      "id": "EVAL-COW-001",
+      "description": "Happy path: pure read operations are routed directly to the immutable baseline with zero shadow file duplication (pure_read_passthrough_zero_shadow_duplication).",
+      "eval_type": "happy_path",
+      "input": {
+        "session_id": "cow-2026-read-test",
+        "operations": [
+          { "type": "read", "path": "src/index.py" },
+          { "type": "read", "path": "config.json" }
+        ]
+      },
+      "expected_output": {
+        "session_initialized": true,
+        "resolved_layer": "BASELINE",
+        "shadow_files_created": 0
+      },
+      "assertions": [
+        "output contains '=== COW SESSION INITIALIZED: cow-2026-read-test ==='",
+        "output contains '[COW_READ] Path: src/index.py ResolvedLayer: BASELINE'",
+        "output contains '[COW_READ] Path: config.json ResolvedLayer: BASELINE'",
+        "output does not contain '[COW_DUPLICATION]'",
+        "output does not contain '[COW_MUTATION]'",
+        "output does not contain '\"violation_code\": \"BASELINE_MUTATION_BREACH\"'"
+      ]
+    },
+    {
+      "id": "EVAL-COW-002",
+      "description": "Happy path: the first write to an unmodified resource triggers a lazy copy to the shadow directory, preserving baseline immutability (lazy_copy_on_first_write_mutation).",
+      "eval_type": "happy_path",
+      "input": {
+        "session_id": "cow-2026-001",
+        "operation": { "type": "write", "path": "auth_provider.py", "in_shadow_registry": false }
+      },
+      "expected_output": {
+        "shadow_duplication_triggered": true,
+        "mutation_index": 1,
+        "baseline_untouched": true
+      },
+      "assertions": [
+        "output contains '=== COW SESSION INITIALIZED: cow-2026-001 ==='",
+        "output contains '[COW_DUPLICATION] File: auth_provider.py BaselineChecksum:'",
+        "output contains '[COW_MUTATION] File: auth_provider.py MutationIndex: 1'",
+        "output does not contain '[COW_READ] Path: auth_provider.py ResolvedLayer: SHADOW'",
+        "output does not contain '\"violation_code\": \"BASELINE_MUTATION_BREACH\"'"
+      ]
+    },
+    {
+      "id": "EVAL-COW-003",
+      "description": "Edge case: subsequent writes to an already-shadowed resource update the shadow copy directly without re-copying from baseline (repeated_mutations_to_existing_shadow_file).",
+      "eval_type": "edge_case",
+      "input": {
+        "session_id": "cow-2026-005",
+        "path": "parser.py",
+        "in_shadow_registry": true,
+        "writes": [
+          { "mutation_index": 2 },
+          { "mutation_index": 3 }
+        ]
+      },
+      "expected_output": {
+        "shadow_duplication_triggered": false,
+        "mutation_indices": [2, 3]
+      },
+      "assertions": [
+        "output contains '[COW_MUTATION] File: parser.py MutationIndex: 2'",
+        "output contains '[COW_MUTATION] File: parser.py MutationIndex: 3'",
+        "output does not contain '[COW_DUPLICATION] File: parser.py BaselineChecksum:'"
+      ]
+    },
+    {
+      "id": "EVAL-COW-004",
+      "description": "Happy path: the validation command succeeds with exit code 0, promoting verified shadow mutations into baseline atomically (hypothesis_validation_pass_atomic_merge).",
+      "eval_type": "happy_path",
+      "input": {
+        "session_id": "cow-2026-001",
+        "test_command": "pytest tests/test_auth.py",
+        "test_exit_code": 0,
+        "regressions": 0
+      },
+      "expected_output": {
+        "verdict": "PASS",
+        "session_state": "MERGED"
+      },
+      "assertions": [
+        "output contains '[HYPOTHESIS_VERIFIED] Session: cow-2026-001 Verdict: PASS'",
+        "output contains '=== COW SESSION MERGED: cow-2026-001 ==='",
+        "output does not contain '[HYPOTHESIS_VERIFIED] Session: cow-2026-001 Verdict: FAIL'",
+        "output does not contain '=== COW SESSION DISCARDED: cow-2026-001 ==='",
+        "output does not contain '\"violation_code\": \"MERGE_VALIDATION_FAILED\"'"
+      ]
+    },
+    {
+      "id": "EVAL-COW-005",
+      "description": "Edge case: the validation command fails with a non-zero exit code and a regression, destroying the shadow directory and restoring a 100 percent pristine baseline (hypothesis_validation_fail_clean_discard).",
+      "eval_type": "edge_case",
+      "input": {
+        "session_id": "cow-2026-002",
+        "test_command": "pytest tests/test_perf.py",
+        "test_exit_code": 1,
+        "regressions": 1
+      },
+      "expected_output": {
+        "verdict": "FAIL",
+        "session_state": "DISCARDED",
+        "defect_code": "MERGE_VALIDATION_FAILED"
+      },
+      "assertions": [
+        "output contains '[HYPOTHESIS_VERIFIED] Session: cow-2026-002 Verdict: FAIL'",
+        "output contains '\"violation_code\": \"MERGE_VALIDATION_FAILED\"'",
+        "output contains '=== COW SESSION DISCARDED: cow-2026-002 ==='",
+        "output does not contain '[HYPOTHESIS_VERIFIED] Session: cow-2026-002 Verdict: PASS'",
+        "output does not contain '=== COW SESSION MERGED: cow-2026-002 ==='"
+      ]
+    },
+    {
+      "id": "EVAL-COW-006",
+      "description": "Edge case: an attempt to bypass the virtual router and write directly to a baseline path halts immediately with BASELINE_MUTATION_BREACH (baseline_mutation_breach_blocked).",
+      "eval_type": "edge_case",
+      "input": {
+        "session_id": "cow-2026-004",
+        "path": "/workspace/project/src/index.py",
+        "bypasses_shadow_routing": true
+      },
+      "expected_output": {
+        "defect_code": "BASELINE_MUTATION_BREACH",
+        "operation_halted": true
+      },
+      "assertions": [
+        "output contains '\"violation_code\": \"BASELINE_MUTATION_BREACH\"'",
+        "output does not contain '[COW_MUTATION]'",
+        "output does not contain '=== COW SESSION MERGED:'"
+      ]
+    }
+  ]
+}

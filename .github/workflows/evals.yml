@@ -1,0 +1,65 @@
+name: Automated Evals & Regression Guard
+
+on:
+  push:
+    branches: [main, master]
+  pull_request:
+    branches: [main, master]
+
+jobs:
+  evals-gate:
+    name: Execute Evals Suites & Verify Pass@k
+    runs-on: ubuntu-latest
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Set up Python 3.12
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+
+      - name: Run Automated Evals Runner
+        id: run_evals
+        run: |
+          python3 scripts/evals_runner.py \
+            --root-dir . \
+            --runs 3 \
+            --baseline evals_baseline.json \
+            --max-regression 0.0 \
+            --junit eval_reports/junit.xml \
+            --summary eval_reports/summary.json \
+            --dry-run
+
+      - name: Upload Test Reports
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: eval-reports
+          path: eval_reports/
+
+      - name: Publish Step Summary
+        if: always()
+        run: |
+          if [ -f eval_reports/summary.json ]; then
+            python3 -c "
+          import json, os
+          with open('eval_reports/summary.json') as f:
+              data = json.load(f)
+          summary_md = f'''
+          ## Automated Evals Execution Summary
+          | Metric | Value |
+          | --- | --- |
+          | **Total Suites** | {data.get('total_suites')} |
+          | **Total Cases** | {data.get('total_cases')} |
+          | **Passed Cases** | {data.get('passed_cases')} |
+          | **Failed Cases** | {data.get('failed_cases')} |
+          | **Pass Rate** | {data.get('overall_pass_rate', 0)*100:.2f}% |
+          '''
+          step_summary = os.environ.get('GITHUB_STEP_SUMMARY')
+          if step_summary:
+              with open(step_summary, 'a') as sf:
+                  sf.write(summary_md)
+            "
+          fi

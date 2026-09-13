@@ -1,0 +1,136 @@
+{
+  "skill_name": "dead-letter-queue",
+  "version": "1.0.0",
+  "description": "Eval dataset for the dead-letter-queue skill: clean primary-queue commits, retry-budget exhaustion quarantine, fatal-error fast-tracking, incomplete-envelope diagnostics, and supervisory redrive/purge triage actions.",
+  "evals": [
+    {
+      "id": "EVAL-DLQ-001",
+      "description": "Happy path: normal operation execution when a primary queue item succeeds on the initial attempt without DLQ routing (happy_path_primary_queue_success).",
+      "eval_type": "happy_path",
+      "input": {
+        "message_id": "msg-order-101",
+        "queue_name": "orders",
+        "max_retries": 3,
+        "outcome": "SUCCESS"
+      },
+      "expected_output": {
+        "status": "COMMITTED",
+        "dlq_routed": false
+      },
+      "assertions": [
+        "output contains '=== DLQ INITIALIZED: Queue: orders Storage: .agents/storage/dlq/'",
+        "output contains '[TASK_DEQUEUED] MsgId: msg-order-101 Queue: orders'",
+        "output contains '[TASK_COMMITTED] MsgId: msg-order-101 DurationMs:'",
+        "output contains 'COMMITTED'",
+        "output does not contain '[RETRY_SCHEDULED]'",
+        "output does not contain '=== TASK QUARANTINED TO DLQ:'",
+        "output does not contain 'INCOMPLETE_DLQ_ENVELOPE'"
+      ]
+    },
+    {
+      "id": "EVAL-DLQ-002",
+      "description": "Boundary case: a message fails repeatedly until exceeding max_retries (3), triggering DLQ packaging, quarantine persistence, and primary pipeline unblocking (retry_exhaustion_quarantine).",
+      "eval_type": "boundary_case",
+      "input": {
+        "message_id": "msg-order-202",
+        "queue_name": "orders",
+        "attempt": 3,
+        "max_retries": 3,
+        "error_type": "TimeoutError"
+      },
+      "expected_output": {
+        "defect_code": "MAX_RETRIES_EXCEEDED",
+        "status": "QUARANTINED"
+      },
+      "assertions": [
+        "output contains '[TASK_DEQUEUED] MsgId: msg-order-202 Queue: orders'",
+        "output contains '[RETRY_BUDGET_EXHAUSTED] MsgId: msg-order-202'",
+        "output contains '=== TASK QUARANTINED TO DLQ:'",
+        "output contains 'Code: MAX_RETRIES_EXCEEDED'",
+        "output does not contain '[TASK_COMMITTED]'",
+        "output does not contain 'FATAL_SCHEMA_VIOLATION'"
+      ]
+    },
+    {
+      "id": "EVAL-DLQ-003",
+      "description": "Invalid input: a malformed message encounters a non-retryable fatal validation error, immediately bypassing retry attempts and routing to the DLQ on attempt 1 (fatal_schema_violation_fast_track).",
+      "eval_type": "invalid_input",
+      "input": {
+        "message_id": "msg-order-303",
+        "queue_name": "orders",
+        "error_type": "SchemaValidationError",
+        "attempt": 1
+      },
+      "expected_output": {
+        "defect_code": "FATAL_SCHEMA_VIOLATION",
+        "status": "QUARANTINED",
+        "retry_bypassed": true
+      },
+      "assertions": [
+        "output contains '[TASK_DEQUEUED] MsgId: msg-order-303 Queue: orders'",
+        "output contains '[FATAL_FAILURE_DETECTED] MsgId: msg-order-303'",
+        "output contains 'Fast-tracking to DLQ'",
+        "output contains '=== TASK QUARANTINED TO DLQ:'",
+        "output contains 'Code: FATAL_SCHEMA_VIOLATION'",
+        "output does not contain '[RETRY_SCHEDULED]'",
+        "output does not contain '[RETRY_BUDGET_EXHAUSTED]'"
+      ]
+    },
+    {
+      "id": "EVAL-DLQ-004",
+      "description": "Edge case: DLQ packaging missing required diagnostic dump fields triggers the INCOMPLETE_DLQ_ENVELOPE defect (incomplete_dlq_envelope_defect).",
+      "eval_type": "edge_case",
+      "input": {
+        "message_id": "msg-order-404",
+        "queue_name": "orders",
+        "envelope_missing_fields": ["original_payload"]
+      },
+      "expected_output": {
+        "defect_code": "INCOMPLETE_DLQ_ENVELOPE",
+        "envelope_valid": false
+      },
+      "assertions": [
+        "output contains 'INCOMPLETE_DLQ_ENVELOPE'",
+        "output does not contain 'ENVELOPE_VALIDATED'",
+        "output does not contain '[TASK_COMMITTED]'"
+      ]
+    },
+    {
+      "id": "EVAL-DLQ-005",
+      "description": "Happy path: an operator triggers a redrive of a quarantined envelope, moving the payload back to the primary queue (supervisory_triage_redrive).",
+      "eval_type": "happy_path",
+      "input": {
+        "dlq_id": "22222222-3333-4444-5555-666666666666",
+        "action_type": "REDRIVE",
+        "target_queue": "orders"
+      },
+      "expected_output": {
+        "status": "REDISPATCHED"
+      },
+      "assertions": [
+        "output contains '[DLQ_REDISPATCHED] DlqId: 22222222-3333-4444-5555-666666666666 TargetQueue: orders'",
+        "output contains 'REDISPATCHED'",
+        "output does not contain '[DLQ_PURGED]'",
+        "output does not contain 'INCOMPLETE_DLQ_ENVELOPE'"
+      ]
+    },
+    {
+      "id": "EVAL-DLQ-006",
+      "description": "Edge case: an operator triggers permanent discard and purge of a quarantined envelope (supervisory_triage_purge).",
+      "eval_type": "edge_case",
+      "input": {
+        "dlq_id": "33333333-4444-5555-6666-777777777777",
+        "action_type": "PURGE"
+      },
+      "expected_output": {
+        "status": "PURGED"
+      },
+      "assertions": [
+        "output contains '[DLQ_PURGED] DlqId: 33333333-4444-5555-6666-777777777777'",
+        "output contains 'PURGED'",
+        "output does not contain '[DLQ_REDISPATCHED]'",
+        "output does not contain 'REDRIVE_FAILED'"
+      ]
+    }
+  ]
+}

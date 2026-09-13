@@ -1,0 +1,159 @@
+{
+  "skill_name": "pipes-and-filters",
+  "version": "1.0.0",
+  "description": "Eval dataset for the pipes-and-filters skill: sequential stateless filter execution with typed pipe boundary validation, pre-flight topology linting, and every fail-fast defect code from schema mismatch to empty pipeline rejection.",
+  "evals": [
+    {
+      "id": "EVAL-PF-001",
+      "description": "Happy path: sequential execution of a 3-stage pipeline where all adjacent schemas match and all boundary validations pass to completion (happy_path_full_pipeline_transformation).",
+      "eval_type": "happy_path",
+      "input": {
+        "pipeline_id": "pipe-ingest-source",
+        "filters": ["Sanitizer", "Parser", "SpecFormatter"],
+        "initial_input_valid": true
+      },
+      "expected_output": {
+        "status": "COMPLETED",
+        "stages_completed": 3
+      },
+      "assertions": [
+        "output contains '=== PIPELINE INITIALIZED: pipe-ingest-source Stages: 3 ==='",
+        "output contains '[STAGE_STARTED] Pipeline: pipe-ingest-source Stage: 1 Filter: Sanitizer'",
+        "output contains '[STAGE_COMPLETED] Pipeline: pipe-ingest-source Stage: 1'",
+        "output contains '[STAGE_STARTED] Pipeline: pipe-ingest-source Stage: 2 Filter: Parser'",
+        "output contains '[STAGE_COMPLETED] Pipeline: pipe-ingest-source Stage: 2'",
+        "output contains '[STAGE_STARTED] Pipeline: pipe-ingest-source Stage: 3 Filter: SpecFormatter'",
+        "output contains '[STAGE_COMPLETED] Pipeline: pipe-ingest-source Stage: 3'",
+        "output contains '=== PIPELINE EXECUTION COMPLETED: pipe-ingest-source'",
+        "output does not contain '=== PIPELINE HALTED:'",
+        "output does not contain 'PIPE_SCHEMA_MISMATCH'",
+        "output does not contain 'FILTER_EXECUTION_FAILED'"
+      ]
+    },
+    {
+      "id": "EVAL-PF-002",
+      "description": "Invalid input: filter produces a payload that fails its declared output schema or the downstream input schema, halting execution with PIPE_SCHEMA_MISMATCH (pipe_schema_mismatch_halts_pipeline).",
+      "eval_type": "invalid_input",
+      "input": {
+        "pipeline_id": "pipe-ingest-source",
+        "failing_stage": 2,
+        "filter_id": "Parser",
+        "output_payload": { "sections": null }
+      },
+      "expected_output": {
+        "violation_code": "PIPE_SCHEMA_MISMATCH",
+        "failed_at_stage": 2
+      },
+      "assertions": [
+        "output contains '=== PIPELINE INITIALIZED: pipe-ingest-source'",
+        "output contains '[STAGE_STARTED] Pipeline: pipe-ingest-source Stage: 2 Filter: Parser'",
+        "output contains '\"violation_code\": \"PIPE_SCHEMA_MISMATCH\"'",
+        "output contains '=== PIPELINE HALTED: pipe-ingest-source FailedAtStage: 2 Code: PIPE_SCHEMA_MISMATCH ==='",
+        "output does not contain '[STAGE_STARTED] Pipeline: pipe-ingest-source Stage: 3'",
+        "output does not contain '=== PIPELINE EXECUTION COMPLETED:'"
+      ]
+    },
+    {
+      "id": "EVAL-PF-003",
+      "description": "Invalid input: adjacent filters have incompatible declared schemas, halting during pre-flight assembly before any filter executes (incompatible_pipeline_topology).",
+      "eval_type": "invalid_input",
+      "input": {
+        "pipeline_id": "pipe-data-sync",
+        "filter_1_output_schema": { "user_id": "string" },
+        "filter_2_input_schema": { "user_id": "integer" }
+      },
+      "expected_output": {
+        "violation_code": "INCOMPATIBLE_PIPELINE_TOPOLOGY",
+        "failed_at_stage": 1
+      },
+      "assertions": [
+        "output contains '\"violation_code\": \"INCOMPATIBLE_PIPELINE_TOPOLOGY\"'",
+        "output contains '=== PIPELINE HALTED: pipe-data-sync FailedAtStage: 1 Code: INCOMPATIBLE_PIPELINE_TOPOLOGY ==='",
+        "output does not contain '[STAGE_STARTED]'",
+        "output does not contain '=== PIPELINE EXECUTION COMPLETED:'"
+      ]
+    },
+    {
+      "id": "EVAL-PF-004",
+      "description": "Invalid input: initial input payload does not satisfy the input schema of the first filter, halting ingestion with INITIAL_INPUT_REJECTED (initial_input_rejected).",
+      "eval_type": "invalid_input",
+      "input": {
+        "pipeline_id": "pipe-data-proc",
+        "initial_payload": null,
+        "filter_1_input_schema": "object"
+      },
+      "expected_output": {
+        "violation_code": "INITIAL_INPUT_REJECTED",
+        "failed_at_stage": 1
+      },
+      "assertions": [
+        "output contains '\"violation_code\": \"INITIAL_INPUT_REJECTED\"'",
+        "output contains '=== PIPELINE HALTED: pipe-data-proc FailedAtStage: 1 Code: INITIAL_INPUT_REJECTED ==='",
+        "output does not contain '[STAGE_STARTED] Pipeline: pipe-data-proc Stage: 1'",
+        "output does not contain '=== PIPELINE EXECUTION COMPLETED:'"
+      ]
+    },
+    {
+      "id": "EVAL-PF-005",
+      "description": "Edge case: filter throws an unhandled exception during transformation logic, halting the pipeline immediately with FILTER_EXECUTION_FAILED (filter_execution_failed).",
+      "eval_type": "edge_case",
+      "input": {
+        "pipeline_id": "pipe-process-text",
+        "failing_stage": 2,
+        "filter_id": "Filter2",
+        "handler_throws": true
+      },
+      "expected_output": {
+        "violation_code": "FILTER_EXECUTION_FAILED",
+        "failed_at_stage": 2
+      },
+      "assertions": [
+        "output contains '[STAGE_STARTED] Pipeline: pipe-process-text Stage: 2'",
+        "output contains '\"violation_code\": \"FILTER_EXECUTION_FAILED\"'",
+        "output contains '=== PIPELINE HALTED: pipe-process-text FailedAtStage: 2 Code: FILTER_EXECUTION_FAILED ==='",
+        "output does not contain '=== PIPELINE EXECUTION COMPLETED: pipe-process-text'"
+      ]
+    },
+    {
+      "id": "EVAL-PF-006",
+      "description": "Boundary case: filter execution duration exceeds the configured timeout_ms, halting the pipeline immediately with FILTER_TIMEOUT_EXCEEDED (filter_timeout_exceeded).",
+      "eval_type": "boundary_case",
+      "input": {
+        "pipeline_id": "pipe-heavy-compute",
+        "failing_stage": 1,
+        "filter_id": "Filter1",
+        "timeout_ms": 500,
+        "actual_duration_ms": 1200
+      },
+      "expected_output": {
+        "violation_code": "FILTER_TIMEOUT_EXCEEDED",
+        "failed_at_stage": 1
+      },
+      "assertions": [
+        "output contains '[STAGE_STARTED] Pipeline: pipe-heavy-compute Stage: 1'",
+        "output contains '\"violation_code\": \"FILTER_TIMEOUT_EXCEEDED\"'",
+        "output contains '=== PIPELINE HALTED: pipe-heavy-compute FailedAtStage: 1 Code: FILTER_TIMEOUT_EXCEEDED ==='",
+        "output does not contain '=== PIPELINE EXECUTION COMPLETED: pipe-heavy-compute'"
+      ]
+    },
+    {
+      "id": "EVAL-PF-007",
+      "description": "Invalid input: pipeline definition provides an empty filters array, failing pre-flight validation with EMPTY_PIPELINE_ERROR (empty_pipeline_error).",
+      "eval_type": "invalid_input",
+      "input": {
+        "pipeline_id": "pipe-empty",
+        "filters": []
+      },
+      "expected_output": {
+        "violation_code": "EMPTY_PIPELINE_ERROR",
+        "failed_at_stage": 0
+      },
+      "assertions": [
+        "output contains '\"violation_code\": \"EMPTY_PIPELINE_ERROR\"'",
+        "output contains '=== PIPELINE HALTED: pipe-empty FailedAtStage: 0 Code: EMPTY_PIPELINE_ERROR ==='",
+        "output does not contain '=== PIPELINE INITIALIZED:'",
+        "output does not contain '[STAGE_STARTED]'"
+      ]
+    }
+  ]
+}

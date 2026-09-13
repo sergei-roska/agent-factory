@@ -1,0 +1,15 @@
+[agents]
+enabled = true
+max_concurrent_threads_per_session = 6
+
+[mcp_servers.memorygraph]
+command = "memorygraph"
+args = ["--backend", "sqlite", "--profile", "extended"]
+required = true
+startup_timeout_sec = 10
+tool_timeout_sec = 60
+enabled_tools = ["get_memory", "store_memory", "update_memory", "search_memories", "recall_memories", "get_recent_activity"]
+
+[mcp_servers.memorygraph.env]
+MEMORY_SQLITE_PATH = "/home/sr/Projects/Workspace/agent-factory/.agents/data/memory.db"
+MEMORY_LOG_LEVEL = "WARNING"

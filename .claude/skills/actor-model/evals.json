@@ -1,0 +1,150 @@
+{
+  "skill_name": "actor-model",
+  "version": "1.0.0",
+  "description": "Eval dataset for the actor-model skill: actor lifecycle initialization, isolated mailbox message dispatch, schema validation, TTL expiration, mailbox backpressure, and poison-pill quarantine to the dead-letter queue.",
+  "evals": [
+    {
+      "id": "EVAL-AM-001",
+      "description": "Happy path: full lifecycle execution where gateway enqueues a message to worker, which dequeues, validates, executes handler, and updates state (happy_path_task_dispatch_and_execution).",
+      "eval_type": "happy_path",
+      "input": {
+        "actors": [
+          { "actor_address": "actor://ingest/gateway", "actor_type": "GatewayActor" },
+          { "actor_address": "actor://transform/normalizer", "actor_type": "WorkerActor" }
+        ],
+        "message": { "message_type": "NORMALIZE_PAYLOAD", "recipient_address": "actor://transform/normalizer" }
+      },
+      "expected_output": {
+        "system_initialized": true,
+        "actors_spawned": ["actor://ingest/gateway", "actor://transform/normalizer"],
+        "message_lifecycle": ["MESSAGE_ENQUEUED", "MESSAGE_DEQUEUED", "MESSAGE_PROCESSED"]
+      },
+      "assertions": [
+        "output contains '=== ACTOR SYSTEM INITIALIZED:'",
+        "output contains '[ACTOR_SPAWNED] Address: actor://ingest/gateway'",
+        "output contains '[ACTOR_SPAWNED] Address: actor://transform/normalizer'",
+        "output contains '[MESSAGE_ENQUEUED] MsgId:'",
+        "output contains '[MESSAGE_DEQUEUED] MsgId:'",
+        "output contains '[MESSAGE_PROCESSED] MsgId:'",
+        "output does not contain '[QUARANTINE_DLQ]'",
+        "output does not contain '\"violation_code\": \"SHARED_STATE_VIOLATION\"'",
+        "output does not contain '\"violation_code\": \"MALFORMED_MESSAGE_PAYLOAD\"'"
+      ]
+    },
+    {
+      "id": "EVAL-AM-002",
+      "description": "Edge case: an actor attempts direct memory write mutation into another actor's private state container, intercepted by the invariant check and rejected as a shared-state violation (shared_state_violation_rejection).",
+      "eval_type": "edge_case",
+      "input": {
+        "violating_actor": "actor://rogue/writer",
+        "target_actor": "actor://protected/worker",
+        "attempted_operation": "direct_state_mutation",
+        "target_field": "private_state_container"
+      },
+      "expected_output": {
+        "violation_code": "SHARED_STATE_VIOLATION",
+        "message_processed": false
+      },
+      "assertions": [
+        "output contains '\"violation_code\": \"SHARED_STATE_VIOLATION\"'",
+        "output contains 'SHARED_STATE_VIOLATION'",
+        "output does not contain '[MESSAGE_PROCESSED]'"
+      ]
+    },
+    {
+      "id": "EVAL-AM-003",
+      "description": "Invalid input: a message arrives with a payload violating its declared schema, fails Step 3d validation, and is diverted to the DLQ with MALFORMED_MESSAGE_PAYLOAD (malformed_message_payload_quarantine).",
+      "eval_type": "invalid_input",
+      "input": {
+        "message_type": "CALCULATE_METRIC",
+        "recipient_address": "actor://metrics/calculator",
+        "payload_valid_against_schema": false
+      },
+      "expected_output": {
+        "defect_code": "MALFORMED_MESSAGE_PAYLOAD",
+        "routed_to": "DLQ",
+        "message_processed": false
+      },
+      "assertions": [
+        "output contains '[MESSAGE_DEQUEUED]'",
+        "output contains '[QUARANTINE_DLQ]'",
+        "output contains 'Code: MALFORMED_MESSAGE_PAYLOAD'",
+        "output does not contain '[MESSAGE_PROCESSED]'"
+      ]
+    },
+    {
+      "id": "EVAL-AM-004",
+      "description": "Boundary case: a message whose elapsed queue time (2500ms) exceeds its configured ttl_ms (1000ms) is dropped at Step 3c with MESSAGE_TTL_EXPIRED (message_ttl_expiration_drop).",
+      "eval_type": "boundary_case",
+      "input": {
+        "ttl_ms": 1000,
+        "elapsed_ms": 2500
+      },
+      "expected_output": {
+        "defect_code": "MESSAGE_TTL_EXPIRED",
+        "message_processed": false,
+        "dropped": true
+      },
+      "assertions": [
+        "output contains '[MESSAGE_EXPIRED]'",
+        "output contains 'TTL: 1000ms'",
+        "output does not contain '[MESSAGE_PROCESSED]'"
+      ]
+    },
+    {
+      "id": "EVAL-AM-005",
+      "description": "Boundary case: enqueuing a message into a mailbox whose current depth already equals max_queue_depth (1000) triggers backpressure and emits MAILBOX_OVERFLOW (mailbox_overflow_backpressure_rejection).",
+      "eval_type": "boundary_case",
+      "input": {
+        "mailbox_depth": 1000,
+        "max_queue_depth": 1000
+      },
+      "expected_output": {
+        "defect_code": "MAILBOX_OVERFLOW",
+        "enqueue_accepted": false
+      },
+      "assertions": [
+        "output contains 'MAILBOX_OVERFLOW'",
+        "output contains '[QUARANTINE_DLQ]'",
+        "output does not contain '[MESSAGE_PROCESSED]'"
+      ]
+    },
+    {
+      "id": "EVAL-AM-006",
+      "description": "Edge case: a message triggers an uncaught exception during handler execution and is quarantined to the DLQ as a poison pill without crashing the actor loop (poison_pill_runtime_fault_isolation).",
+      "eval_type": "edge_case",
+      "input": {
+        "handler_exception": "ZeroDivisionError",
+        "exception_handled": false
+      },
+      "expected_output": {
+        "defect_code": "POISON_PILL_QUARANTINED",
+        "routed_to": "DLQ",
+        "actor_loop_crashed": false
+      },
+      "assertions": [
+        "output contains '[QUARANTINE_DLQ]'",
+        "output contains 'Code: POISON_PILL_QUARANTINED'",
+        "output does not contain '[MESSAGE_PROCESSED]'"
+      ]
+    },
+    {
+      "id": "EVAL-AM-007",
+      "description": "Invalid input: a message with an unrecognized message_type is rejected during schema validation and diverted to the DLQ with UNKNOWN_MESSAGE_TYPE (unknown_message_type_quarantine).",
+      "eval_type": "invalid_input",
+      "input": {
+        "message_type": "UNREGISTERED_CUSTOM_TYPE",
+        "recipient_address": "actor://worker/generic"
+      },
+      "expected_output": {
+        "defect_code": "UNKNOWN_MESSAGE_TYPE",
+        "routed_to": "DLQ"
+      },
+      "assertions": [
+        "output contains '[QUARANTINE_DLQ]'",
+        "output contains 'Code: UNKNOWN_MESSAGE_TYPE'",
+        "output does not contain '[MESSAGE_PROCESSED]'"
+      ]
+    }
+  ]
+}

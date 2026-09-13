@@ -1,0 +1,12 @@
+{
+  "mcpServers": {
+    "agent-memory": {
+      "command": "memorygraph",
+      "args": ["--backend", "sqlite", "--profile", "extended"],
+      "env": {
+        "MEMORY_SQLITE_PATH": "/home/sr/Projects/Workspace/agent-factory/.agents/data/memory.db",
+        "MEMORY_LOG_LEVEL": "WARNING"
+      }
+    }
+  }
+}
