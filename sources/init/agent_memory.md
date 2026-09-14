@@ -62,6 +62,7 @@ The Blackboard service is configured as an MCP server under the engine runtime:
 4. **FAIL_TRACE_ATTACHMENT = TRUE**: Any failing audit check must store explicit defect traces and failure codes in the handoff memory record.
 5. **IMMUTABLE_ROOT_TASK = TRUE**: The root `work-item` record initialized by `factory-conductor` defines the immutable contract for that task execution.
 6. **SHARED_DATABASE_LOCATION_MANDATE = TRUE**: Across all agent execution runtimes (Claude Code, OpenAI Codex, Antigravity), the SQLite database file MUST be centralized at `${WORKSPACE_ROOT}/.agents/data/memory.db`. Per-agent or per-session ephemeral sandboxes are strictly prohibited; all subagents must access this identical database file to resolve pointer dispatches.
+7. **UNIQUE_TASK_ID_ALLOCATION = TRUE**: A conductor MUST execute the check-and-reserve protocol (Section 5.0) before registering any new `work-item`. Self-assignment of a `task_id` without prior collision check is a protocol violation and constitutes a pipeline defect.
 
 ---
 
@@ -97,6 +98,33 @@ The `agent-memory` server exposes standard MCP tools for blackboard manipulation
 ---
 
 ## 5. Interaction Protocols
+
+### 5.0. Task ID Reservation Protocol (Mandatory for Conductors)
+
+Before registering any new root `work-item`, the conductor MUST execute the following check-and-reserve sequence to guarantee global uniqueness of `task_id` across all concurrent pipeline runs and projects sharing the same Blackboard database.
+
+**Format**: `<PREFIX>-<YYYY>-<NNN>` where:
+- `<PREFIX>`: uppercase project or team abbreviation (e.g. `FACT`, `DRUP`, `STUD`).
+- `<YYYY>`: four-digit calendar year of task creation.
+- `<NNN>`: zero-padded three-digit sequential number within the prefix-year namespace.
+
+**Allocation Procedure**:
+1. Choose a candidate `task_id` starting from `<PREFIX>-<YYYY>-001` (or the next logical increment if previous IDs are known).
+2. Call `search_memories(tags:["wi:<candidate_id>"], limit:1)`.
+3. If the result set is **empty**: the ID is free. Proceed to `store_memory` with `tags:["work-item", "wi:<candidate_id>", ...]`.
+4. If the result set is **non-empty**: increment `<NNN>` by 1 and go to step 2.
+5. Repeat steps 2-4 until a free ID is found. The maximum scan window is 50 increments; exceeding this limit is a fatal pipeline error requiring human intervention.
+
+**Constraint**: Steps 2 and 3 are NOT atomic at the database level. In environments where two conductors may run concurrently against the same DB, the conductor that loses the race will detect a non-empty result on its next search iteration (step 4) and advance to the next candidate. This eventual-consistency window is acceptable because `store_memory` assigns a unique `memory_id` (UUID) server-side; `task_id` collision simply means one conductor will allocate the next available slot.
+
+**Example**:
+```
+Candidate: FACT-2026-001
+-> search_memories(tags:["wi:FACT-2026-001"]) -> non-empty (collision)
+Candidate: FACT-2026-002
+-> search_memories(tags:["wi:FACT-2026-002"]) -> empty (free)
+-> store_memory(..., tags:["work-item", "wi:FACT-2026-002", ...])
+```
 
 ### 5.1. Protocol for Reading Input
 When any subagent receives a dispatch pointer `{ "task_id": "...", "memory_id": "...", ... }`:

@@ -7,6 +7,7 @@ stage-by-stage token metrics, latency distributions (p50/p95/p99), and error hea
 import json
 import math
 import os
+import glob
 from collections import defaultdict
 from typing import Any, Dict, List, Optional
 from .tracer import GenAISpan
@@ -51,6 +52,20 @@ class DAGHeatmapCollector:
             if s.verdict == "FAIL" or s.error_type:
                 err_type = s.error_type or "UNKNOWN_ERROR"
                 self.error_matrix[stage][err_type] += 1
+
+    def ingest_jsonl(self, telemetry_dir: str = "telemetry_logs") -> int:
+        """Load persisted spans from the local JSONL trace repository."""
+        loaded = 0
+        pattern = os.path.join(telemetry_dir, "trace_*.jsonl")
+        for path in sorted(glob.glob(pattern)):
+            with open(path, "r", encoding="utf-8") as handle:
+                for line in handle:
+                    if not line.strip():
+                        continue
+                    data = json.loads(line)
+                    self.ingest_spans([GenAISpan(**data)])
+                    loaded += 1
+        return loaded
 
     def compute_percentiles(self, values: List[float]) -> Dict[str, float]:
         if not values:
@@ -105,3 +120,11 @@ class DAGHeatmapCollector:
             lines.append(f"{stage:<22} | {p50:<9} | {p95:<9} | {tok:<8} | {errs}")
 
         return "\n".join(lines)
+
+    def export_json(self, output_path: str) -> Dict[str, Any]:
+        """Persist the machine-readable heatmap report and return it."""
+        report = self.generate_report()
+        os.makedirs(os.path.dirname(os.path.abspath(output_path)), exist_ok=True)
+        with open(output_path, "w", encoding="utf-8") as handle:
+            json.dump(report, handle, indent=2, ensure_ascii=True)
+        return report

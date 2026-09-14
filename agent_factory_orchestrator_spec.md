@@ -168,6 +168,7 @@ memorygraph --help
 > 1. **Zero Isolated Sandboxes**: DO NOT allocate per-agent, per-session, or ephemeral in-memory databases in temporary directories (`/tmp/` or private scratchpads).
 > 2. **Shared State Access**: All 6 subagents (`factory-conductor`, `fidelity-skeptic`, `domain-architect`, `contract-specifier`, `workflow-designer`, `executability-critic`) must connect to this **exact identical database file**.
 > 3. **Pointer Resolution**: If an agent runs against a separated or private database file, pointer dispatches (`memory_id`, `task_id`) will fail across agent boundaries, causing immediate pipeline stalls.
+> 4. **Unique Task ID Allocation**: Every conductor MUST execute the check-and-reserve protocol (Section 3.6) before registering a new `work-item`. Self-assigned IDs without prior collision check are a protocol violation.
 
 ### 3.5. Tag Taxonomy
 All calls to `store_memory` and `update_memory` attach standardized tags:
@@ -186,6 +187,26 @@ All calls to `store_memory` and `update_memory` attach standardized tags:
 | `scope:<context>` | Target execution context (e.g. `scope:skill-name`, `scope:doc`, `scope:prompt`) |
 | `catalog:skill` | Skill catalog registration node in Blackboard |
 | `skill:<name>` | Specific architectural skill identifier (e.g. `skill:two-phase-commit`) |
+
+### 3.6. Task ID Reservation Protocol (Mandatory for Conductors)
+
+Before registering any new root `work-item`, the conductor MUST execute the following check-and-reserve sequence to guarantee global uniqueness of `task_id` across all concurrent pipeline runs and projects sharing the same Blackboard database.
+
+**Format**: `<PREFIX>-<YYYY>-<NNN>` where:
+- `<PREFIX>`: uppercase project or team abbreviation (e.g. `FACT`, `DRUP`, `STUD`).
+- `<YYYY>`: four-digit calendar year of task creation.
+- `<NNN>`: zero-padded three-digit sequential number within the prefix-year namespace.
+
+**Allocation Procedure**:
+1. Choose a candidate `task_id` starting from `<PREFIX>-<YYYY>-001` (or the next logical increment if previous IDs are known).
+2. Call `search_memories(tags:["wi:<candidate_id>"], limit:1)`.
+3. If the result set is **empty**: the ID is free. Proceed to `store_memory` with `tags:["work-item", "wi:<candidate_id>", ...]`.
+4. If the result set is **non-empty**: increment `<NNN>` by 1 and go to step 2.
+5. Repeat until a free ID is found. Maximum scan window: 50 increments; exceeding this is a fatal error requiring human intervention.
+
+**Concurrent Safety**: Steps 2 and 3 are not atomic at the database level. A conductor losing a race will detect the collision on its next iteration and advance to the next candidate. This is acceptable because `memory_id` (UUID) is always unique server-side; only the `task_id` label is at risk of logical collision.
+
+**Invariant**: `UNIQUE_TASK_ID_ALLOCATION = TRUE` - this protocol is non-optional. Any conductor that skips the check-and-reserve step produces a pipeline defect.
 
 ---
 

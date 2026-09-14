@@ -22,6 +22,12 @@ All multi-agent communication occurs over MCP `agent-memory`. Subagent prompt co
 
 [grounded: sources/factory_conductor_skill_spec_prompt.md:L147-L155]
 
+## Codex Parent-Managed Routing
+
+When a child `factory-conductor` cannot invoke nested subagents, it emits a `ROUTE_REQUIRED` result instead of treating the provider capability boundary as a stage failure. The result carries one pointer-only `routing_directive` with `task_id`, `memory_id`, `stage`, `attempt`, `target_role`, `action_mode`, `assigned_skills`, and `expected_result: "handoff_pointer"`.
+
+The root runtime is a transport router only. In Codex it uses `multi_agent_v1__spawn_agent`, `multi_agent_v1__wait_agent`, and, when needed, `multi_agent_v1__resume_agent` plus `multi_agent_v1__send_input` to invoke the named specialist with the pointer, await its Blackboard handoff, and return that handoff pointer to the conductor. The root must not inspect or synthesize the specialist deliverable. A returned handoff must match the directive's task, stage, attempt, and target role; otherwise the conductor returns `BLOCKED`.
+
 ### Field Definitions
 
 | Field | Type | Meaning |

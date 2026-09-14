@@ -4,6 +4,32 @@
   "description": "Eval dataset for the agent-factory (factory-conductor) master orchestration skill: intent parsing, workspace resolution, the 6-stage DAG execution loop with circuit breaker, and the pre-write quality gate.",
   "evals": [
     {
+      "id": "EVAL-AF-000",
+      "description": "Codex child conductor has no nested subagent capability and returns one pointer-only ROUTE_REQUIRED directive for root-managed transport.",
+      "eval_type": "provider_adapter",
+      "input": {
+        "command": "review",
+        "target_path": "/home/projects/acme-app/AGENTS.md"
+      },
+      "expected_output": {
+        "status": "ROUTE_REQUIRED",
+        "routing_directive_count": 1,
+        "expected_result": "handoff_pointer",
+        "stage_trace": [],
+        "blocker": null
+      },
+      "assertions": [
+        "status == 'ROUTE_REQUIRED'",
+        "routing_directive contains task_id, memory_id, stage, attempt, target_role, action_mode, and expected_result",
+        "routing_directive.expected_result == 'handoff_pointer'",
+        "stage_trace is empty because no specialist dispatch completed",
+        "top-level task_id matches routing_directive.task_id",
+        "blocker is null and memory_pointers is an array containing the complete pointer-dispatch object",
+        "no specialist deliverable is synthesized by the root transport router",
+        "no target artifact is written before Stage 5 PASS"
+      ]
+    },
+    {
       "id": "EVAL-AF-001",
       "description": "Happy path: /factory create runs the full 6-stage pipeline and every stage PASSes on attempt:0, producing SUCCESS.",
       "eval_type": "happy_path",

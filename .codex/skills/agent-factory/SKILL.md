@@ -19,6 +19,7 @@ Detail tables, algorithms, and worked examples referenced below live in `referen
 - Maximum retries per stage: 2, expressed as `attempt:0`, `attempt:1`, `attempt:2` (3 total dispatch attempts, 2 of which are retries). [grounded: agent_factory_orchestrator_spec.md:L134]
 - On the third failing attempt (`attempt:2` FAIL) of any stage, the circuit breaker trips: status is set to `BLOCKED`, the pipeline pauses, and the exact blocker is reported to the user gateway. [grounded: agent_factory_orchestrator_spec.md:L138]
 - Stage 5 (Adversarial Audit, `archetype:critic`) is the mandatory pre-write quality gate. It sits immediately before Compile & Persist in the pipeline order and Module 5 requires verification checklists before writing any file to disk. [grounded: agent_factory_orchestrator_spec.md:L111-L114,L177] Gating the write on `verdict:PASS` specifically composes this ordering fact with the verdict/retry mechanics (a stage only advances on `verdict:PASS`, per the circuit breaker protocol). [grounded: agent_factory_orchestrator_spec.md:L133-L138,L165]
+- Codex child agents may not inherit native subagent tools. When `factory-conductor` cannot invoke a child, it returns one `ROUTE_REQUIRED` directive to the root runtime. The root is a transport router only: it invokes the named specialist with the Blackboard pointer, waits for the handoff, and resumes the conductor with that pointer. The root never performs the specialist stage itself. [provider adapter]
 - Authored output for this skill and its references is strictly English, ASCII-only punctuation (straight quotes, hyphens, literal `...`), with no em-dashes, en-dashes, typographic quotes, or ellipsis glyphs; instructions are deterministic (no "analyze thoroughly"-style vague language); deliverables are complete production content with no TODOs. [grounded: agent_factory_orchestrator_spec.md:L184-L192]
 
 ## Trigger & Activation
@@ -97,6 +98,7 @@ Field grounding: `command`/`target_dir`/`profile` from `/agent init <target_dir>
    2. Classify the target subagent's archetype per `references/archetypes.md` and `references/roles.md`. Set `archetype` to the resulting primary archetype and `secondary_archetype` to the resulting secondary archetype if the classification heuristic assigned one, else `null`. [grounded: agent_factory_orchestrator_spec.md:L63] Then resolve the model and reasoning effort per `references/model_policy.md` (role TOML base configuration, explicit user override, and explicit-consent escalation policy), using `archetype` (the primary) only as a fallback tiering input. [extrapolated: see `references/archetypes.md`'s Deterministic Application Rule]
    3. Set `pro_validated = false`. IF the selected tier is `pro`: require the dispatched subagent to structure its response with `<scratchpad>`, `<decision_log>`, `<handoff_payload>` per `references/model_policy.md`. [grounded: agent_factory_orchestrator_spec.md:L85-L88]
    4. Dispatch: write a pointer-dispatch object (`task_id`, `memory_id`, `caller_role: "factory-conductor"`, `target_role`, `action_mode`, `target_dir`, and optional `assigned_skills`) to `agent-memory`, per the pointer dispatch format in `references/blackboard.md`. Conductor resolves authorized skills for `target_role` per the Role-Based Skill Access Control Matrix in `references/roles.md` and passes them via `assigned_skills` so the target subagent loads only relevant skills Just-in-Time. [extrapolated: implements JIT skill allocation to prevent context bloat as catalog expands]
+   4a. Probe native child-dispatch capability. If available, continue to Step 5. If unavailable in this child context, return schema-valid `ROUTE_REQUIRED` with top-level `task_id` and exactly one `routing_directive` containing the pointer fields, `stage`, `attempt`, and `expected_result: "handoff_pointer"`. Because no specialist has run, set `stage_trace: []`, `blocker: null`, `output_paths: []`, and `memory_pointers` to an array containing the complete pointer-dispatch object. The root runtime must invoke the named role, await its result, and resume this conductor with the result pointer. It may not perform the role's work. On resumption, validate that the returned handoff matches `wi:<task_id>`, `stage:<S>`, `attempt:<n>`, and `target_role`; otherwise return `BLOCKED` with the mismatch pointer. [provider adapter]
    5. Await the subagent's returned `verdict:PASS` or `verdict:FAIL`. IF the selected tier was `pro`: run `references/model_policy.md`'s validation procedure and set `pro_validated = true` if it completed (regardless of PASS/FAIL outcome, since `pro_validated` records that the check ran, not that it passed); a validation failure is treated as `verdict:FAIL` regardless of the payload's claimed verdict. Once the verdict is determined, persist a stage-level handoff record to `agent-memory` tagged `handoff`, `role:<name>`, `archetype:<type>` (one tag per archetype in `{archetype, secondary_archetype}` that is non-null), `wi:<task_id>`, `attempt:<n>`, `verdict:PASS`/`verdict:FAIL`, `scope:<context>`, per `references/blackboard.md`. [grounded: agent_factory_orchestrator_spec.md:L158-L166] Append `{stage: S, archetype, secondary_archetype, attempt, model_used, verdict, pro_validated}` to `stage_trace`.
    6. IF `verdict == PASS`: advance to the next stage in the Step 4 list, or to Step 6 if `S` was the last stage.
    7. IF `verdict == FAIL`: log the defect trace to `agent-memory`. [grounded: agent_factory_orchestrator_spec.md:L136]
@@ -123,7 +125,7 @@ Field grounding: `command`/`target_dir`/`profile` from `/agent init <target_dir>
   "type": "object",
   "required": ["status"],
   "properties": {
-    "status": { "type": "string", "enum": ["SUCCESS", "BLOCKED", "INPUT_INVALID"] },
+    "status": { "type": "string", "enum": ["SUCCESS", "BLOCKED", "INPUT_INVALID", "ROUTE_REQUIRED"] },
     "command": { "type": "string", "enum": ["init", "create", "skill", "review", "doc", "prompt", "brainstorm"] },
     "task_id": { "type": ["string", "null"] },
     "stage_trace": {
@@ -150,6 +152,20 @@ Field grounding: `command`/`target_dir`/`profile` from `/agent init <target_dir>
         "defect_trace_memory_id": { "type": "string" }
       }
     },
+    "routing_directive": {
+      "type": ["object", "null"],
+      "required": ["task_id", "memory_id", "stage", "attempt", "target_role", "action_mode", "expected_result"],
+      "properties": {
+        "task_id": { "type": "string" },
+        "memory_id": { "type": "string" },
+        "stage": { "type": "string" },
+        "attempt": { "type": "integer", "minimum": 0, "maximum": 2 },
+        "target_role": { "type": "string" },
+        "action_mode": { "type": "string" },
+        "assigned_skills": { "type": "array", "items": { "type": "string" } },
+        "expected_result": { "type": "string", "const": "handoff_pointer" }
+      }
+    },
     "output_paths": { "type": "array", "items": { "type": "string" } },
     "memory_pointers": {
       "type": "array",
@@ -171,7 +187,9 @@ Field grounding: `command`/`target_dir`/`profile` from `/agent init <target_dir>
     { "if": { "properties": { "status": { "const": "INPUT_INVALID" } } },
       "then": { "properties": { "task_id": { "const": null }, "stage_trace": { "type": "array", "maxItems": 0 } } } },
     { "if": { "properties": { "status": { "enum": ["SUCCESS", "BLOCKED"] } } },
-      "then": { "required": ["task_id", "stage_trace"] } }
+      "then": { "required": ["task_id", "stage_trace"] } },
+    { "if": { "properties": { "status": { "const": "ROUTE_REQUIRED" } } },
+      "then": { "required": ["task_id", "stage_trace", "routing_directive"] } }
   ]
 }
 ```
@@ -182,17 +200,18 @@ Grounding: `stage` enum from the 6-stage pipeline [grounded: agent_factory_orche
 
 1. Unrecognized `/factory` or `/doc` verb or malformed flag syntax: Step 1.3 halts with `status = "INPUT_INVALID"` before any dispatch occurs; no partial `stage_trace` is produced.
 2. Missing or unreadable `source`/`reqs`/`target_path`, or unwritable `target_dir`/`output` parent: Step 2.3 halts with `status = "INPUT_INVALID"` before Task Initialization; no `task_id` is minted.
-3. A `pro`-tier subagent response fails tag cardinality, ordering, closure, or JSON-parse validation (per `references/model_policy.md`): treated as `verdict:FAIL` for that attempt regardless of any verdict claimed inside a malformed payload, and routed through the retry/circuit-breaker logic in Step 5.7.
-4. A verification failure does not permit model or reasoning escalation. The next attempt uses the same configuration unless the user has explicitly approved a named increase. [project governance rule]
-5. A stage fails 3 consecutive attempts (`attempt:0`, `attempt:1`, `attempt:2` all FAIL): circuit breaker trips, `status = "BLOCKED"`, pipeline pauses and reports the exact blocker. [grounded: agent_factory_orchestrator_spec.md:L133-L138] No further stage runs and no file is written, since Step 5.7's else-branch returns immediately (Stop Condition 3) instead of proceeding to Step 6/7. [extrapolated: composes the L138 "pause pipeline" instruction with this skill's own Execution Algorithm control flow, which the source does not itself spell out at instruction-level]
-6. A subagent cannot be classified into a single unambiguous archetype: assign primary and secondary archetypes per `references/archetypes.md`'s classification heuristic, per the source's stated outcome. [grounded: agent_factory_orchestrator_spec.md:L63] Tag the handoff with both `archetype:<type>` tags rather than halting. [extrapolated: L63 states the dual-assignment outcome but not how it propagates into Blackboard tagging; tagging both is the minimal rule consistent with "primary and secondary" naming]
-7. `archetype:executor` is required but no exemplar subagent is registered (the source names no exemplar for this archetype, unlike the other 5). [grounded: agent_factory_orchestrator_spec.md:L55-L57] Dispatch by `target_role: "archetype:executor"` literal, per `references/archetypes.md`; do not fabricate an exemplar name. [extrapolated: the source's silence on an exemplar is grounded, but the operational instruction to dispatch by the literal archetype-tag string is this skill's own non-inventive fallback, not a stated source rule]
-8. The constructed output object fails self-validation against the Output Schema (Step 8.1): this is an implementation defect in the conductor itself, not a new status value; return the fixed `status = "BLOCKED"` fallback object defined in Step 8.1 (`blocker.stage = "self_verification"`, `attempts_exhausted: false`) instead of a non-conforming object, without a second self-validation attempt.
-8. Stage 5 passed but the Step 7.1 file write or Step 7.2 final Blackboard write fails (e.g. a disk or permissions error after Step 2.2's earlier writability check): return `status = "BLOCKED"` with `blocker.stage = "compile_persist"`, `attempts_exhausted: false`, per Step 7.1/7.2. This is not retried, since the circuit breaker's retry mechanism (L133-L138) applies only to stage verdict failures, not to the terminal write step.
+3. A child conductor lacks native subagent tools: return schema-valid `ROUTE_REQUIRED` with top-level `task_id`, one valid `routing_directive`, empty `stage_trace`, `blocker: null`, no output paths, and an array containing the complete pointer-dispatch object in `memory_pointers`. This is nonterminal. The root must route only the pointer and result handoff; a root-written specialist answer is a policy violation.
+4. A `pro`-tier subagent response fails tag cardinality, ordering, closure, or JSON-parse validation (per `references/model_policy.md`): treated as `verdict:FAIL` for that attempt regardless of any verdict claimed inside a malformed payload, and routed through the retry/circuit-breaker logic in Step 5.7.
+5. A verification failure does not permit model or reasoning escalation. The next attempt uses the same configuration unless the user has explicitly approved a named increase. [project governance rule]
+6. A stage fails 3 consecutive attempts (`attempt:0`, `attempt:1`, `attempt:2` all FAIL): circuit breaker trips, `status = "BLOCKED"`, pipeline pauses and reports the exact blocker. [grounded: agent_factory_orchestrator_spec.md:L133-L138] No further stage runs and no file is written, since Step 5.7's else-branch returns immediately (Stop Condition 3) instead of proceeding to Step 6/7. [extrapolated: composes the L138 "pause pipeline" instruction with this skill's own Execution Algorithm control flow, which the source does not itself spell out at instruction-level]
+7. A subagent cannot be classified into a single unambiguous archetype: assign primary and secondary archetypes per `references/archetypes.md`'s classification heuristic, per the source's stated outcome. [grounded: agent_factory_orchestrator_spec.md:L63] Tag the handoff with both `archetype:<type>` tags rather than halting. [extrapolated: L63 states the dual-assignment outcome but not how it propagates into Blackboard tagging; tagging both is the minimal rule consistent with "primary and secondary" naming]
+8. `archetype:executor` is required but no exemplar subagent is registered (the source names no exemplar for this archetype, unlike the other 5). [grounded: agent_factory_orchestrator_spec.md:L55-L57] Dispatch by `target_role: "archetype:executor"` literal, per `references/archetypes.md`; do not fabricate an exemplar name. [extrapolated: the source's silence on an exemplar is grounded, but the operational instruction to dispatch by the literal archetype-tag string is this skill's own non-inventive fallback, not a stated source rule]
+9. The constructed output object fails self-validation against the Output Schema (Step 8.1): this is an implementation defect in the conductor itself, not a new status value; return the fixed `status = "BLOCKED"` fallback object defined in Step 8.1 (`blocker.stage = "self_verification"`, `attempts_exhausted: false`) instead of a non-conforming object, without a second self-validation attempt.
+10. Stage 5 passed but the Step 7.1 file write or Step 7.2 final Blackboard write fails (e.g. a disk or permissions error after Step 2.2's earlier writability check): return `status = "BLOCKED"` with `blocker.stage = "compile_persist"`, `attempts_exhausted: false`, per Step 7.1/7.2. This is not retried, since the circuit breaker's retry mechanism (L133-L138) applies only to stage verdict failures, not to the terminal write step.
 
 ## Definition of Done (DoD)
 
-- [ ] Every returned `status` value is one of `SUCCESS`, `BLOCKED`, `INPUT_INVALID`, each traceable to exactly one named Execution Algorithm step.
+- [ ] Every returned `status` value is one of `SUCCESS`, `BLOCKED`, `INPUT_INVALID`, `ROUTE_REQUIRED`, each traceable to exactly one named Execution Algorithm step.
 - [ ] `stage_trace` contains one entry per (stage, attempt) dispatch, plus exactly one `compile_persist` entry on a `SUCCESS` return; each entry has `attempt` in `[0, 2]` and exactly one of `verdict: PASS`/`FAIL`.
 - [ ] No stage was dispatched more than 3 times (attempt:0, attempt:1, attempt:2).
 - [ ] No model tier or reasoning effort was increased without explicit user consent naming the task and stage.
@@ -201,6 +220,7 @@ Grounding: `stage` enum from the 6-stage pipeline [grounded: agent_factory_orche
 - [ ] `status: INPUT_INVALID` is returned if and only if Step 1.3 or Step 2.3 halted before Task Initialization; in that case `task_id` is `null` and `stage_trace` is empty, matching the Output Schema's conditional requirement.
 - [ ] Every `stage_trace` entry for a stage dispatched at `pro` tier has `pro_validated: true`.
 - [ ] No file was written to `target_dir`/`output` unless Stage 5 (Adversarial Audit) recorded `verdict:PASS`.
+- [ ] Every `ROUTE_REQUIRED` result contains top-level `task_id`, one valid pointer-only `routing_directive`, an empty `stage_trace`, `blocker: null`, and an array containing the complete pointer-dispatch object in `memory_pointers`; the conductor resumes only after the root returns a matching handoff pointer.
 
 ## Candidates
 

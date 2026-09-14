@@ -36,6 +36,20 @@ Before concluding execution:
 
 ---
 
-## 4. JIT Skill Resolution & Catalog Tagging
+## 4. Task ID Reservation (Conductors Only)
+
+Before writing any new `work-item` to Blackboard, the conductor MUST reserve a unique `task_id`:
+
+1. Choose candidate: `<PREFIX>-<YYYY>-001` (or next logical increment).
+2. Call `agent-memory:search_memories(tags:["wi:<candidate_id>"], limit:1)`.
+3. Empty result -> ID is free. Write `store_memory` with `tags:["work-item", "wi:<candidate_id>", ...]`.
+4. Non-empty result -> increment `<NNN>` by 1, go to step 2.
+5. Maximum 50 iterations; exceeding this requires human intervention.
+
+Skipping this check is a protocol violation (`UNIQUE_TASK_ID_ALLOCATION = TRUE`).
+
+---
+
+## 5. JIT Skill Resolution & Catalog Tagging
 1. Skills are registered in Blackboard with tags `catalog:skill`, `skill:<name>`, `role:<role>`, and `archetype:<type>`.
 2. Subagents must never ingest the entire skill repository; only stage-assigned skills are loaded into active context to prevent context window saturation.

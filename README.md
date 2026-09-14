@@ -80,3 +80,27 @@ When running commands through the conductor:
 # 5. Facilitate structured multi-agent brainstorming
 /doc brainstorm "Centralized vs Distributed Blackboard Storage" --output docs/brainstorm/storage.md
 ```
+
+### Test 3: Run Evals and Telemetry
+
+The evaluation runner discovers suites from all three catalogs: `.agents`, `.claude`, and `.codex`.
+Use `--dry-run` only to validate the suite harness. A real run requires an executor callable:
+
+```bash
+python3 scripts/evals_runner.py --runs 3 --executor my_evals:execute
+```
+
+The runner calculates unbiased Pass@k, checks per-case regressions, and writes JUnit and JSON reports.
+For persisted traces, generate a stage heatmap with:
+
+```bash
+python3 scripts/telemetry_report.py --telemetry-dir telemetry_logs
+```
+
+Set `OTEL_EXPORTER_OTLP_ENDPOINT` for OTLP HTTP export, `LANGFUSE_HOST` with
+`LANGFUSE_PUBLIC_KEY` and `LANGFUSE_SECRET_KEY` for Langfuse, or
+`PHOENIX_COLLECTOR_ENDPOINT` for Arize Phoenix.
+
+Prompt optimization accepts live G-Eval and DSPy adapters using `module:function` paths.
+Pass `--use-dspy` when DSPy is installed and configured with a language model; otherwise the
+optimizer uses its deterministic local fallback.
