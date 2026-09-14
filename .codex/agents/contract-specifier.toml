@@ -1,7 +1,7 @@
 name = "contract-specifier"
 description = "Deterministic schema engineer and protocol author. Translates domain boundaries into rigid I/O contracts, validation schemas, algorithms, and technical specifications."
 model = "gpt-5.6-luna"
-model_reasoning_effort = "xhigh"
+model_reasoning_effort = "high"
 sandbox_mode = "read-only"
 
 developer_instructions = """
