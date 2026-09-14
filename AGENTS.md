@@ -18,6 +18,10 @@
    - Never skip Stage 5 Adversarial Audit or Definition of Done verification.
    - All inter-agent data exchanges must flow exclusively through the Semantic Blackboard (`agent-memory`) using standardized pointer dispatches and tagging schemas.
 
-4. **Language & Encoding Isolation**:
+4. **Protected Sibling Runtime Tree**:
+   - `.claude/` is a sibling agent-runtime pack sharing this workspace's `agent-memory` Blackboard database. The `.agents` and `.codex` packs may read `.claude/` as reference only. Never write, delete, or refactor anything under `.claude/` from an `.agents`- or `.codex`-pack-routed action.
+   - The shared database at `.agents/data/memory.db` is accessed only through the `agent-memory` MCP server; never allocate a separate or in-memory database for `.agents`- or `.codex`-pack work.
+
+5. **Language & Encoding Isolation**:
    - Strictly 7-bit ASCII English in all repository and project files (code, comments, docs, commit messages, schemas).
    - Absolutely no Cyrillic text or book typography (no em-dashes, en-dashes, typographic curly quotes, or ellipsis glyphs) in repository files.
