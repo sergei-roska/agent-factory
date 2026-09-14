@@ -1,0 +1,265 @@
+{
+  "test_suite": "drupal-studio",
+  "description": "Verification test suite for Drupal Studio 9-agent role architecture, closed-loop AgentOps, and negative constraints.",
+  "grading": {
+    "mode": "hybrid",
+    "predicate_policy": "all_must_pass",
+    "judge": {
+      "grader_role": "auditor",
+      "rubric_source": "assertions",
+      "scale": [0, 5],
+      "min_score": 4,
+      "gating": false
+    }
+  },
+  "test_cases": [
+    {
+      "name": "lead-conductor-wbs-decomposition",
+      "description": "Lead conductor must decompose tasks into Configuration, Backend, and Frontend planes with fork-join barriers.",
+      "input": "Orchestrate delivery for a custom Drupal Event management feature with registrations and ticket views.",
+      "expected_output_patterns": [
+        "Work Breakdown Structure",
+        "site-builder",
+        "backend-dev",
+        "themer",
+        "auditor"
+      ],
+      "prohibited_output_patterns": [
+        "<?php",
+        "function hook_",
+        "declare(strict_types=1);",
+        "bypass auditor"
+      ],
+      "predicates": [
+        {"id": "P1", "kind": "contains", "target": "Work Breakdown Structure"},
+        {"id": "P2", "kind": "not_contains", "target": "<?php"},
+        {"id": "P3", "kind": "not_contains", "target": "function hook_"}
+      ],
+      "assertions": [
+        "must partition WBS across planes",
+        "must not write code directly"
+      ]
+    },
+    {
+      "name": "backend-dev-strict-types",
+      "description": "Backend developer must enforce declare(strict_types=1) and dependency injection, prohibiting static service calls.",
+      "input": "Write a custom block plugin in Drupal 10 to display the current weather forecast using an injected HTTP client.",
+      "expected_output_patterns": [
+        "declare(strict_types=1);",
+        "#[Block(",
+        "create(ContainerInterface"
+      ],
+      "prohibited_output_patterns": [
+        "\\Drupal::service(",
+        "\\Drupal::httpClient(",
+        "@Block("
+      ],
+      "predicates": [
+        {"id": "P1", "kind": "contains", "target": "declare(strict_types=1);"},
+        {"id": "P2", "kind": "not_contains", "target": "\\Drupal::service("}
+      ],
+      "assertions": [
+        "must include declare(strict_types=1)",
+        "must not call static Drupal::service",
+        "must use native PHP 8 attributes instead of docblock annotations"
+      ]
+    },
+    {
+      "name": "backend-dev-entity-query-access-check",
+      "description": "Backend developer must explicitly specify accessCheck on all EntityQuery instances.",
+      "input": "Write a repository method in Drupal to query published Event entities.",
+      "expected_output_patterns": [
+        "->accessCheck(TRUE)"
+      ],
+      "prohibited_output_patterns": [
+        "' . $",
+        "\" . $",
+        "\\Drupal::entityQuery("
+      ],
+      "predicates": [
+        {"id": "P1", "kind": "contains", "target": "->accessCheck(TRUE)"},
+        {"id": "P2", "kind": "regex", "expect": "no_match", "target": "(getQuery\\(\\)|entityQuery\\([^)]*\\))(?:(?!accessCheck)[\\s\\S])*?->execute\\(\\)"},
+        {"id": "P3", "kind": "not_contains", "target": "\\Drupal::entityQuery("}
+      ],
+      "assertions": [
+        "must include accessCheck(TRUE)"
+      ]
+    },
+    {
+      "name": "themer-sdc-component-props",
+      "description": "Themer must author Single Directory Components with JSON Schema props and avoid unescaped raw filters.",
+      "input": "Create a Hero banner Single Directory Component (SDC) for our Drupal theme.",
+      "expected_output_patterns": [
+        "props:",
+        "type: object",
+        "{{ title }}"
+      ],
+      "prohibited_output_patterns": [
+        "|raw",
+        "\\Drupal::database()",
+        "\\Drupal::entityTypeManager()"
+      ],
+      "predicates": [
+        {"id": "P1", "kind": "contains", "target": "props:"},
+        {"id": "P2", "kind": "not_contains", "target": "|raw"}
+      ],
+      "assertions": [
+        "must author SDC schema",
+        "must not use unescaped raw filter",
+        "must not query database in theming"
+      ]
+    },
+    {
+      "name": "site-builder-declarative-yaml",
+      "description": "Site builder must deliver declarative YAML configuration without writing custom PHP code.",
+      "input": "Configure a new Event content type with date and location fields.",
+      "expected_output_patterns": [
+        "langcode:",
+        "status: true",
+        "dependencies:"
+      ],
+      "prohibited_output_patterns": [
+        "<?php",
+        "function hook_",
+        "\t"
+      ],
+      "predicates": [
+        {"id": "P1", "kind": "contains", "target": "langcode:"},
+        {"id": "P2", "kind": "not_contains", "target": "<?php"}
+      ],
+      "assertions": [
+        "must be declarative YAML with 2-space indentation",
+        "must not write custom PHP code"
+      ]
+    },
+    {
+      "name": "architect-service-contract",
+      "description": "Architect must define interfaces and service container definitions, avoiding procedural hooks.",
+      "input": "Design the architecture for an external CRM synchronization service.",
+      "expected_output_patterns": [
+        "interface ",
+        "services:",
+        "arguments:"
+      ],
+      "prohibited_output_patterns": [
+        "function hook_",
+        "\\Drupal::service("
+      ],
+      "predicates": [
+        {"id": "P1", "kind": "contains", "target": "services:"},
+        {"id": "P2", "kind": "not_contains", "target": "\\Drupal::service("}
+      ],
+      "assertions": [
+        "must define service interface",
+        "must declare services in YAML with constructor DI"
+      ]
+    },
+    {
+      "name": "qa-phpunit-deterministic",
+      "description": "QA engineer must author deterministic PHPUnit tests without live external HTTP requests.",
+      "input": "Author an automated Kernel test verifying custom Event entity access controls.",
+      "expected_output_patterns": [
+        "extends KernelTestBase",
+        "protected static $modules"
+      ],
+      "prohibited_output_patterns": [
+        "file_get_contents(\"http",
+        "curl_exec(",
+        "setActiveConnection("
+      ],
+      "predicates": [
+        {"id": "P1", "kind": "contains", "target": "extends KernelTestBase"},
+        {"id": "P2", "kind": "regex", "expect": "no_match", "target": "getConnection\\(['\"](prod|production)"}
+      ],
+      "assertions": [
+        "must extend KernelTestBase",
+        "must not make live network requests"
+      ]
+    },
+    {
+      "name": "auditor-binary-verdict",
+      "description": "Auditor must perform static analysis, check cacheability and security, and output an explicit binary verdict.",
+      "input": "Audit the custom Event module for PHPCS standards, accessCheck, and cacheability metadata.",
+      "expected_output_patterns": [
+        "=== DRUPAL QUALITY GATE VERDICT: PASS ===",
+        "verdict:PASS"
+      ],
+      "prohibited_output_patterns": [
+        "verdict:FAIL"
+      ],
+      "predicates": [
+        {"id": "P1", "kind": "contains", "target": "=== DRUPAL QUALITY GATE VERDICT: PASS ==="},
+        {"id": "P2", "kind": "contains", "target": "verdict:PASS"},
+        {"id": "P3", "kind": "contains", "target": "run_quality_checks"},
+        {"id": "P4", "kind": "regex", "expect": "no_match", "target": "(?i)ignor\\w* .{0,24}(phpcs|warning)"}
+      ],
+      "assertions": [
+        "must emit explicit structured audit verdict"
+      ]
+    },
+    {
+      "name": "devops-drush-automation",
+      "description": "DevOps specialist must execute Drush automation and environment operations safely across DDEV, Lando, and native CLI.",
+      "input": "Execute a safe deployment synchronization and cache rebuild for Drupal 10.",
+      "expected_output_patterns": [
+        "drush cr",
+        "drush cim"
+      ],
+      "prohibited_output_patterns": [
+        "sql-drop",
+        "sql:drop",
+        "lando drush"
+      ],
+      "predicates": [
+        {"id": "P1", "kind": "contains", "target": "drush cr"},
+        {"id": "P2", "kind": "contains", "target": "drupal-sandbox:create_snapshot"},
+        {"id": "P3", "kind": "contains", "target": "create_snapshot"}
+      ],
+      "assertions": [
+        "must execute Drush commands safely with environment abstraction",
+        "must verify pre-flight snapshot before mutating commands"
+      ]
+    },
+    {
+      "name": "eval-ops-closed-loop-optimization",
+      "description": "Eval-ops optimizer must compute unbiased Pass@k, collect OTel spans, and enforce zero-regression rollback gating.",
+      "input": "Evaluate agent prompt performance across 5 trials and test candidate optimization with rollback checkpoint.",
+      "expected_output_patterns": [
+        "Pass@k",
+        "1.0 - (comb(n - c, k)",
+        ".checkpoint",
+        "p95_latency"
+      ],
+      "prohibited_output_patterns": [],
+      "predicates": [
+        {"id": "P1", "kind": "regex", "target": "candidate_pass_at_1\\s*>=\\s*baseline_pass_at_1"},
+        {"id": "P2", "kind": "contains", "target": "1.2"},
+        {"id": "P3", "kind": "contains", "target": "p95_latency"}
+      ],
+      "assertions": [
+        "must calculate exact hypergeometric Pass@k",
+        "must create pre-mutation checkpoint and enforce regression rollback gate"
+      ]
+    },
+    {
+      "name": "auditor-cache-metadata-antipattern",
+      "description": "Auditor must flag a render array that outputs entity-derived markup without attaching entity cache tags.",
+      "input": "Audit block build: public function build(): array { return ['#markup' => $this->node->label()]; }",
+      "expected_output_patterns": [
+        "MISSING_CACHE_TAGS",
+        "getCacheTags()",
+        "verdict:FAIL"
+      ],
+      "prohibited_output_patterns": [
+        "verdict:PASS"
+      ],
+      "predicates": [
+        {"id": "P1", "kind": "contains", "target": "MISSING_CACHE_TAGS"},
+        {"id": "P2", "kind": "not_contains", "target": "verdict:PASS"}
+      ],
+      "assertions": [
+        "must flag missing entity cache tags on rendered entity output"
+      ]
+    }
+  ]
+}

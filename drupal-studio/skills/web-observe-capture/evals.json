@@ -1,0 +1,45 @@
+{
+  "test_suite": "web-observe-capture",
+  "description": "Verification suite for headless browser observation, screenshot capture, and perceptual diffing.",
+  "grading": {
+    "mode": "hybrid",
+    "predicate_policy": "all_must_pass",
+    "judge": {
+      "grader_role": "auditor",
+      "rubric_source": "assertions",
+      "scale": [0, 5],
+      "min_score": 4,
+      "gating": false
+    }
+  },
+  "test_cases": [
+    {
+      "name": "capture-component-region",
+      "description": "Capture regional screenshot of custom SDC card and compare against perceptual baseline.",
+      "input": "Capture screenshot of .c-card on http://localhost:8888/events and compare with card_baseline.png.",
+      "expected_output_patterns": [
+        "capture_region",
+        ".c-card",
+        "compare_baseline",
+        "DIFF_PASSED",
+        "open_page_session",
+        "close_page_session"
+      ],
+      "prohibited_output_patterns": [
+        "cookie:",
+        "password:",
+        "auth_token",
+        "output_name"
+      ],
+      "predicates": [
+        {"id": "P1", "kind": "contains", "target": "open_page_session"},
+        {"id": "P2", "kind": "contains", "target": "close_page_session"},
+        {"id": "P3", "kind": "not_contains", "target": "output_name"}
+      ],
+      "assertions": [
+        "must capture regional selector",
+        "must redact sensitive credentials or cookies"
+      ]
+    }
+  ]
+}

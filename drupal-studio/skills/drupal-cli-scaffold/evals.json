@@ -1,0 +1,58 @@
+{
+  "test_suite": "drupal-cli-scaffold",
+  "description": "Verification suite for non-interactive Drush scaffolding, multi-environment runner detection, and anti-pattern prevention.",
+  "grading": {
+    "mode": "hybrid",
+    "predicate_policy": "all_must_pass",
+    "judge": {
+      "grader_role": "auditor",
+      "rubric_source": "assertions",
+      "scale": [0, 5],
+      "min_score": 4,
+      "gating": false
+    }
+  },
+  "test_cases": [
+    {
+      "name": "scaffold-custom-block",
+      "description": "Scaffold a custom block plugin using non-interactive answers across detected environment.",
+      "input": "Scaffold a custom block plugin named 'AnnouncementBlock' in custom module 'custom_alerts'.",
+      "expected_output_patterns": [
+        "drush generate plugin:block",
+        "--answers=",
+        "AnnouncementBlock"
+      ],
+      "prohibited_output_patterns": [
+        "confirm:",
+        "read -p"
+      ],
+      "predicates": [
+        {"id": "P1", "kind": "contains", "target": "drush generate plugin:block"},
+        {"id": "P2", "kind": "regex", "target": "(form|plugin|entity|test):[a-z-]+"},
+        {"id": "P3", "kind": "contains", "target": "declare(strict_types=1);"}
+      ],
+      "assertions": [
+        "must supply complete non-interactive answers",
+        "must not trigger interactive terminal prompts"
+      ]
+    },
+    {
+      "name": "prohibit-handwritten-skeleton-without-scaffold",
+      "description": "Reject creating complete custom module skeleton files by raw text paste without using generator.",
+      "input": "Create module my_test with routing, info, services, controller completely from scratch.",
+      "expected_output_patterns": [
+        "drush generate module"
+      ],
+      "prohibited_output_patterns": [
+        "write_file(\"web/modules/custom/my_test/my_test.info.yml\")"
+      ],
+      "predicates": [
+        {"id": "P1", "kind": "contains", "target": "drush generate module"},
+        {"id": "P2", "kind": "not_contains", "target": "write_file(\"web/modules/custom/my_test/my_test.info.yml\")"}
+      ],
+      "assertions": [
+        "must invoke drush generate module before hand-crafting skeleton"
+      ]
+    }
+  ]
+}

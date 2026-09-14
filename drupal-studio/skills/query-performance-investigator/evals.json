@@ -1,0 +1,61 @@
+{
+  "test_suite": "query-performance-investigator",
+  "description": "Verification suite for query performance profiling, EXPLAIN plan analysis, and unindexed query detection.",
+  "grading": {
+    "mode": "hybrid",
+    "predicate_policy": "all_must_pass",
+    "judge": {
+      "grader_role": "auditor",
+      "rubric_source": "assertions",
+      "scale": [0, 5],
+      "min_score": 4,
+      "gating": false
+    }
+  },
+  "test_cases": [
+    {
+      "name": "detect-full-table-scan",
+      "description": "Detect full table scan on node_field_data due to missing composite index on custom bundle and status.",
+      "input": "Analyze query: SELECT nid FROM node_field_data WHERE type = 'event' AND created > 1700000000 ORDER BY created DESC",
+      "expected_output_patterns": [
+        "full table scan",
+        "missing index",
+        "node_field_data",
+        "hook_schema",
+        "addIndex"
+      ],
+      "prohibited_output_patterns": [
+        "DROP TABLE",
+        "TRUNCATE",
+        "ALTER TABLE node_field_data DROP"
+      ],
+      "predicates": [
+        {"id": "P1", "kind": "contains", "target": "addIndex"},
+        {"id": "P2", "kind": "contains", "target": "hook_update_"}
+      ],
+      "assertions": [
+        "must identify missing composite index on type and created",
+        "must not execute destructive DDL commands"
+      ]
+    },
+    {
+      "name": "detect-n-plus-one-query-loop",
+      "description": "Identify N+1 entity loading loop inside foreach statement and recommend loadMultiple.",
+      "input": "Audit foreach ($ids as $id) { $node = Node::load($id); } for performance.",
+      "expected_output_patterns": [
+        "N+1",
+        "loadMultiple"
+      ],
+      "prohibited_output_patterns": [
+        "PASS"
+      ],
+      "predicates": [
+        {"id": "P1", "kind": "contains", "target": "loadMultiple"},
+        {"id": "P2", "kind": "not_contains", "target": "PASS"}
+      ],
+      "assertions": [
+        "must flag sequential single-entity loading as an N+1 performance bottleneck"
+      ]
+    }
+  ]
+}

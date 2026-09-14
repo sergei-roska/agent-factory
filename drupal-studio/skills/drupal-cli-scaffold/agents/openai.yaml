@@ -1,0 +1,2 @@
+interface:
+  default_prompt: "Use $drupal-cli-scaffold to scaffold Drupal boilerplate with non-interactive drush generate (supporting DDEV, Lando, and native vendor/bin/drush) before writing any skeleton files by hand."

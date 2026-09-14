@@ -1,0 +1,106 @@
+{
+  "mcpServers": {
+    "agent-memory": {
+      "command": "memorygraph",
+      "args": ["--backend", "sqlite", "--profile", "extended"],
+      "env": {
+        "MEMORY_SQLITE_PATH": "${TARGET_DIR}/.agents/data/memory.db",
+        "MEMORY_LOG_LEVEL": "WARNING"
+      }
+    },
+    "drush-runner": {
+      "command": "python3",
+      "args": ["${TARGET_DIR}/.agents/mcp/drush-runner/server.py"],
+      "env": {
+        "PROJECT_ROOT": "${TARGET_DIR}",
+        "DRUPAL_ROOT": "${TARGET_DIR}/web"
+      }
+    },
+    "local-memory-indexer": {
+      "command": "node",
+      "args": ["${AGENT_FORGE_DIR}/servers/local-memory-indexer/dist/index.js"],
+      "env": {
+        "PROJECT_ROOT": "${TARGET_DIR}"
+      }
+    },
+    "local-memory-search": {
+      "command": "node",
+      "args": ["${AGENT_FORGE_DIR}/servers/local-memory-search/dist/index.js"],
+      "env": {
+        "PROJECT_ROOT": "${TARGET_DIR}"
+      }
+    },
+    "web-observe-capture": {
+      "command": "node",
+      "args": ["${AGENT_FORGE_DIR}/servers/web-observe-capture/dist/index.js"],
+      "env": {
+        "PROJECT_ROOT": "${TARGET_DIR}"
+      }
+    },
+    "drupal-static": {
+      "command": "php",
+      "args": ["${MCP_FORGE_DIR}/drupal-static/bin/server.php"],
+      "env": {
+        "PROJECT_ROOT": "${TARGET_DIR}",
+        "DRUPAL_ROOT": "${TARGET_DIR}/web"
+      }
+    },
+    "drupal-config": {
+      "command": "php",
+      "args": ["${MCP_FORGE_DIR}/drupal-config/bin/server.php"],
+      "env": {
+        "PROJECT_ROOT": "${TARGET_DIR}",
+        "DRUPAL_ROOT": "${TARGET_DIR}/web"
+      }
+    },
+    "drupal-content": {
+      "command": "php",
+      "args": ["${MCP_FORGE_DIR}/drupal-content/bin/server.php"],
+      "env": {
+        "PROJECT_ROOT": "${TARGET_DIR}",
+        "DRUPAL_ROOT": "${TARGET_DIR}/web"
+      }
+    },
+    "drupal-ops": {
+      "command": "php",
+      "args": ["${MCP_FORGE_DIR}/drupal-ops/bin/server.php"],
+      "env": {
+        "PROJECT_ROOT": "${TARGET_DIR}",
+        "DRUPAL_ROOT": "${TARGET_DIR}/web"
+      }
+    },
+    "drupal-render": {
+      "command": "php",
+      "args": ["${MCP_FORGE_DIR}/drupal-render/bin/server.php"],
+      "env": {
+        "PROJECT_ROOT": "${TARGET_DIR}",
+        "DRUPAL_ROOT": "${TARGET_DIR}/web"
+      }
+    },
+    "drupal-db-ops": {
+      "command": "php",
+      "args": ["${MCP_FORGE_DIR}/drupal-db-ops/bin/server.php"],
+      "env": {
+        "PROJECT_ROOT": "${TARGET_DIR}",
+        "DRUPAL_ROOT": "${TARGET_DIR}/web"
+      }
+    },
+    "drupal-testing": {
+      "command": "php",
+      "args": ["${MCP_FORGE_DIR}/drupal-testing/bin/server.php"],
+      "env": {
+        "PROJECT_ROOT": "${TARGET_DIR}",
+        "DRUPAL_ROOT": "${TARGET_DIR}/web",
+        "DRUPAL_TESTING_ARTIFACTS_DIR": "${TARGET_DIR}/.mcp-artifacts/drupal-testing"
+      }
+    },
+    "drupal-sandbox": {
+      "command": "php",
+      "args": ["${MCP_FORGE_DIR}/drupal-sandbox/bin/server.php"],
+      "env": {
+        "PROJECT_ROOT": "${TARGET_DIR}",
+        "DRUPAL_ROOT": "${TARGET_DIR}/web"
+      }
+    }
+  }
+}

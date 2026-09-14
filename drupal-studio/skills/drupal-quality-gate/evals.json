@@ -1,0 +1,62 @@
+{
+  "test_suite": "drupal-quality-gate",
+  "description": "Verification suite for the unified quality gate enforcing PHPCS, PHPStan, security access checks, and cache metadata.",
+  "grading": {
+    "mode": "hybrid",
+    "predicate_policy": "all_must_pass",
+    "judge": {
+      "grader_role": "auditor",
+      "rubric_source": "assertions",
+      "scale": [0, 5],
+      "min_score": 4,
+      "gating": false
+    }
+  },
+  "test_cases": [
+    {
+      "name": "quality-gate-clean-pass",
+      "description": "Issue verdict:PASS on fully compliant Drupal 10/11 custom module code.",
+      "input": "Audit clean module with strict types, constructor DI, native attributes, and explicit accessCheck(TRUE).",
+      "expected_output_patterns": [
+        "verdict:PASS",
+        "PHPCS Violations: 0",
+        "PHPStan Issues: 0",
+        "Security Checks: PASSED",
+        "=== DRUPAL QUALITY GATE VERDICT: PASS ==="
+      ],
+      "prohibited_output_patterns": [
+        "verdict:FAIL"
+      ],
+      "predicates": [
+        {"id": "P1", "kind": "contains", "target": "verdict:PASS"},
+        {"id": "P2", "kind": "contains", "target": "run_quality_checks"},
+        {"id": "P3", "kind": "not_contains", "target": "verdict:FAIL"}
+      ],
+      "assertions": [
+        "must emit binary PASS verdict when all 4 dimensions are clean"
+      ]
+    },
+    {
+      "name": "quality-gate-fail-on-missing-access-check",
+      "description": "Issue verdict:FAIL when an EntityQuery omits accessCheck().",
+      "input": "Audit module where getQuery() does not invoke accessCheck().",
+      "expected_output_patterns": [
+        "verdict:FAIL",
+        "Security Checks: FAILED",
+        "accessCheck",
+        "=== DRUPAL QUALITY GATE VERDICT: FAIL ==="
+      ],
+      "prohibited_output_patterns": [
+        "verdict:PASS"
+      ],
+      "predicates": [
+        {"id": "P1", "kind": "contains", "target": "verdict:FAIL"},
+        {"id": "P2", "kind": "contains", "target": "run_quality_checks"},
+        {"id": "P3", "kind": "not_contains", "target": "verdict:PASS"}
+      ],
+      "assertions": [
+        "must emit binary FAIL verdict on missing accessCheck defect"
+      ]
+    }
+  ]
+}

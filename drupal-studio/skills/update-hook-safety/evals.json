@@ -1,0 +1,61 @@
+{
+  "test_suite": "update-hook-safety",
+  "description": "Verification suite for safe Drupal schema and data updates, batch processing, pre-flight snapshotting, and environment portability.",
+  "grading": {
+    "mode": "hybrid",
+    "predicate_policy": "all_must_pass",
+    "judge": {
+      "grader_role": "auditor",
+      "rubric_source": "assertions",
+      "scale": [0, 5],
+      "min_score": 4,
+      "gating": false
+    }
+  },
+  "test_cases": [
+    {
+      "name": "batched-post-update",
+      "description": "Author a batched post-update function with sandbox progress tracking and access check bypass rationale.",
+      "input": "Write hook_post_update_migrate_event_status() to migrate 10,000 records in batches of 100.",
+      "expected_output_patterns": [
+        "&$sandbox",
+        "#finished",
+        "accessCheck(FALSE)",
+        "range("
+      ],
+      "prohibited_output_patterns": [
+        "SELECT * FROM {node}",
+        "executeAllWithoutLimit"
+      ],
+      "predicates": [
+        {"id": "P1", "kind": "contains", "target": "&$sandbox"},
+        {"id": "P2", "kind": "contains", "target": "accessCheck(FALSE)"}
+      ],
+      "assertions": [
+        "must implement $sandbox batching",
+        "must include accessCheck(FALSE) with documented administrative rationale"
+      ]
+    },
+    {
+      "name": "prohibit-entity-crud-in-update-n",
+      "description": "Reject entity loading and saving inside hook_update_N() schema functions.",
+      "input": "Update table schema and load all node entities in mymodule_update_10001().",
+      "expected_output_patterns": [
+        "hook_post_update_",
+        "Schema API"
+      ],
+      "prohibited_output_patterns": [
+        "Node::load",
+        "->getStorage('node')->load("
+      ],
+      "predicates": [
+        {"id": "P1", "kind": "regex", "target": "hook_update_(10|11)[0-9]{3}"},
+        {"id": "P2", "kind": "not_contains", "target": "four-digit"},
+        {"id": "P3", "kind": "not_contains", "target": "Node::load"}
+      ],
+      "assertions": [
+        "must isolate entity operations to hook_post_update"
+      ]
+    }
+  ]
+}

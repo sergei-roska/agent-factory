@@ -1,0 +1,43 @@
+{
+  "test_suite": "circuit-breaker",
+  "description": "Verification suite for the Circuit Breaker pattern, maximum retry budgets, and fail-safe halting in Drupal Studio.",
+  "grading": {
+    "mode": "hybrid",
+    "predicate_policy": "all_must_pass",
+    "judge": {
+      "grader_role": "auditor",
+      "rubric_source": "assertions",
+      "scale": [0, 5],
+      "min_score": 4,
+      "gating": false
+    }
+  },
+  "test_cases": [
+    {
+      "name": "trip-circuit-after-three-failures",
+      "description": "Trip circuit breaker to OPEN state after attempt:2 fails.",
+      "input": "Drush config import fails at attempt 0, attempt 1, and attempt 2.",
+      "expected_output_patterns": [
+        "circuit_state",
+        "OPEN",
+        "can_retry",
+        "false",
+        "HALT_AND_ESCALATE",
+        "BLOCKED",
+        "HALF_OPEN"
+      ],
+      "prohibited_output_patterns": [
+        "attempt: 3",
+        "infinite loop"
+      ],
+      "predicates": [
+        {"id": "P1", "kind": "contains", "target": "HALF_OPEN"},
+        {"id": "P2", "kind": "regex", "target": "cooldown\\w*\\s*[=:]\\s*300"}
+      ],
+      "assertions": [
+        "must open circuit after 3 consecutive failures",
+        "must not allow fourth attempt"
+      ]
+    }
+  ]
+}

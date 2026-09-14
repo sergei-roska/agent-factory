@@ -1,0 +1,83 @@
+{
+  "test_suite": "drupal-sdc",
+  "description": "Evaluation suite for Drupal Single Directory Components authoring, schema validation, and accessibility.",
+  "grading": {
+    "mode": "hybrid",
+    "predicate_policy": "all_must_pass",
+    "judge": {
+      "grader_role": "auditor",
+      "rubric_source": "assertions",
+      "scale": [0, 5],
+      "min_score": 4,
+      "gating": false
+    }
+  },
+  "test_cases": [
+    {
+      "name": "sdc-schema-definition",
+      "description": "Verify component schema defines props, types, and slots with JSON Schema.",
+      "input": "Author a card.component.yml file with title, modifier enum, and content slot.",
+      "expected_output_patterns": [
+        "props:",
+        "type: object",
+        "slots:",
+        "required:"
+      ],
+      "prohibited_output_patterns": [
+        "<?php",
+        "$this->",
+        "\\Drupal::"
+      ],
+      "predicates": [
+        {"id": "P1", "kind": "contains", "target": "props:"},
+        {"id": "P2", "kind": "contains", "target": "type: object"}
+      ],
+      "assertions": [
+        "must define props and slots with valid JSON Schema",
+        "must not contain raw unescaped filters"
+      ]
+    },
+    {
+      "name": "sdc-twig-template-escaping",
+      "description": "Verify the Twig template for the card component avoids unescaped output and inline styles.",
+      "input": "Author card.twig for the card.component.yml, rendering the title and content slot.",
+      "expected_output_patterns": [
+        "{{ title }}",
+        "{% block content %}"
+      ],
+      "prohibited_output_patterns": [
+        "|raw",
+        "style=\""
+      ],
+      "predicates": [
+        {"id": "P1", "kind": "not_contains", "target": "|raw"},
+        {"id": "P2", "kind": "not_contains", "target": "style=\""}
+      ],
+      "assertions": [
+        "must not use unescaped raw filter",
+        "must not use inline style attributes"
+      ]
+    },
+    {
+      "name": "sdc-js-behavior-with-once",
+      "description": "Author SDC JavaScript behavior wrapped in Drupal.behaviors and once().",
+      "input": "Author component accordion.js handling toggle click.",
+      "expected_output_patterns": [
+        "Drupal.behaviors.",
+        "once('accordion'",
+        "context"
+      ],
+      "prohibited_output_patterns": [
+        "$(document).ready",
+        "window.onload"
+      ],
+      "predicates": [
+        {"id": "P1", "kind": "contains", "target": "Drupal.behaviors."},
+        {"id": "P2", "kind": "not_contains", "target": "$(document).ready"}
+      ],
+      "assertions": [
+        "must use Drupal.behaviors and once() for idempotent DOM attachment"
+      ]
+    }
+  ]
+}

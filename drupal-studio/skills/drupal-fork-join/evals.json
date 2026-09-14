@@ -1,0 +1,41 @@
+{
+  "test_suite": "drupal-fork-join",
+  "description": "Verification suite for 3-way fork-join coordination and barrier synchronization across Drupal operational planes.",
+  "grading": {
+    "mode": "hybrid",
+    "predicate_policy": "all_must_pass",
+    "judge": {
+      "grader_role": "auditor",
+      "rubric_source": "assertions",
+      "scale": [0, 5],
+      "min_score": 4,
+      "gating": false
+    }
+  },
+  "test_cases": [
+    {
+      "name": "fork-join-concurrent-dispatch",
+      "description": "Fork feature into configuration, backend, and frontend tracks and synchronize at barrier.",
+      "input": "Execute fork-join for Event Booking feature across site-builder, backend-dev, and themer.",
+      "expected_output_patterns": [
+        "site-builder",
+        "backend-dev",
+        "themer",
+        "JOIN BARRIER",
+        "barrier_cleared: true"
+      ],
+      "prohibited_output_patterns": [
+        "bypass barrier",
+        "skip auditor"
+      ],
+      "predicates": [
+        {"id": "P1", "kind": "contains", "target": "JOIN BARRIER"},
+        {"id": "P2", "kind": "contains", "target": "barrier_cleared: true"}
+      ],
+      "assertions": [
+        "must dispatch across all 3 planes",
+        "must hold at join barrier until all branches pass"
+      ]
+    }
+  ]
+}

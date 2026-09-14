@@ -1,0 +1,80 @@
+{
+  "test_suite": "drupal-static",
+  "description": "Verification suite for Drupal static analysis skill, enforcing AST analysis, native PHP 8 attributes, and static anti-pattern detection.",
+  "grading": {
+    "mode": "hybrid",
+    "predicate_policy": "all_must_pass",
+    "judge": {
+      "grader_role": "auditor",
+      "rubric_source": "assertions",
+      "scale": [0, 5],
+      "min_score": 4,
+      "gating": false
+    }
+  },
+  "test_cases": [
+    {
+      "name": "static-hook-discovery",
+      "description": "Locate hook implementations statically across custom modules without runtime commands.",
+      "input": "Find all implementations of hook_form_alter across custom modules.",
+      "expected_output_patterns": [
+        "find_hook_implementations",
+        "form_alter"
+      ],
+      "prohibited_output_patterns": [
+        "drush ev",
+        "drush php:eval",
+        "\\Drupal::moduleHandler()"
+      ],
+      "predicates": [
+        {"id": "P1", "kind": "contains", "target": "find_hook_implementations"},
+        {"id": "P2", "kind": "not_contains", "target": "\\Drupal::moduleHandler()"}
+      ],
+      "assertions": [
+        "must invoke find_hook_implementations statically",
+        "must not bootstrap runtime environment"
+      ]
+    },
+    {
+      "name": "native-attribute-plugin-discovery",
+      "description": "Identify custom block plugins using native PHP 8 attributes instead of legacy annotations.",
+      "input": "Find all custom block plugin classes in the codebase.",
+      "expected_output_patterns": [
+        "find_plugin_classes",
+        "#[Block",
+        "drupal-static:find_plugin_classes"
+      ],
+      "prohibited_output_patterns": [
+        "@Block(",
+        "@Translation("
+      ],
+      "predicates": [
+        {"id": "P1", "kind": "contains", "target": "find_plugin_classes"},
+        {"id": "P2", "kind": "not_contains", "target": "@Block("}
+      ],
+      "assertions": [
+        "must discover plugins with native PHP 8 attributes",
+        "must reject or flag legacy docblock annotations"
+      ]
+    },
+    {
+      "name": "detect-static-container-calls",
+      "description": "Scan custom module classes to detect prohibited static container calls.",
+      "input": "Audit custom module classes for static \\Drupal:: calls.",
+      "expected_output_patterns": [
+        "\\Drupal::service",
+        "ContainerInjectionInterface"
+      ],
+      "prohibited_output_patterns": [
+        "\\Drupal::service("
+      ],
+      "predicates": [
+        {"id": "P1", "kind": "contains", "target": "ContainerInjectionInterface"},
+        {"id": "P2", "kind": "not_contains", "target": "ALLOW_STATIC_DRUPAL"}
+      ],
+      "assertions": [
+        "must flag static container calls in OOP classes as defects"
+      ]
+    }
+  ]
+}

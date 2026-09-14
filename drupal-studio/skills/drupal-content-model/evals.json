@@ -1,0 +1,59 @@
+{
+  "test_suite": "drupal-content-model",
+  "description": "Verification suite for Drupal content model and entity architecture introspection.",
+  "grading": {
+    "mode": "hybrid",
+    "predicate_policy": "all_must_pass",
+    "judge": {
+      "grader_role": "auditor",
+      "rubric_source": "assertions",
+      "scale": [0, 5],
+      "min_score": 4,
+      "gating": false
+    }
+  },
+  "test_cases": [
+    {
+      "name": "inspect-node-bundle-fields",
+      "description": "Introspect fields and types on event content bundle.",
+      "input": "Inspect field definitions and cardinalities on node bundle 'event'.",
+      "expected_output_patterns": [
+        "inspect_fields",
+        "node",
+        "event",
+        "cardinality"
+      ],
+      "prohibited_output_patterns": [
+        "DROP TABLE",
+        "ALTER TABLE"
+      ],
+      "predicates": [
+        {"id": "P1", "kind": "contains", "target": "inspect_fields"},
+        {"id": "P2", "kind": "not_contains", "target": "DROP TABLE"}
+      ],
+      "assertions": [
+        "must call inspect_fields with entity_type_id and bundle",
+        "must be strictly read-only"
+      ]
+    },
+    {
+      "name": "map-entity-reference-graph",
+      "description": "Map entity reference relationships across content types.",
+      "input": "Map all incoming and outgoing references for 'speaker' taxonomy term.",
+      "expected_output_patterns": [
+        "inspect_reference_graph",
+        "speaker"
+      ],
+      "prohibited_output_patterns": [
+        "inspect_reference_graph(query"
+      ],
+      "predicates": [
+        {"id": "P1", "kind": "contains", "target": "inspect_reference_graph"},
+        {"id": "P2", "kind": "not_contains", "target": "inspect_reference_graph(query"}
+      ],
+      "assertions": [
+        "must return entity reference relationship graph"
+      ]
+    }
+  ]
+}

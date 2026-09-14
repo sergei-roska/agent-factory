@@ -1,0 +1,41 @@
+{
+  "test_suite": "render-path-debugger",
+  "description": "Verification suite for render path diagnosis, Twig suggestion tracing, and handoff to the themer agent.",
+  "grading": {
+    "mode": "hybrid",
+    "predicate_policy": "all_must_pass",
+    "judge": {
+      "grader_role": "auditor",
+      "rubric_source": "assertions",
+      "scale": [0, 5],
+      "min_score": 4,
+      "gating": false
+    }
+  },
+  "test_cases": [
+    {
+      "name": "diagnose-missing-template-override",
+      "description": "Diagnose why a node teaser template override is not rendering and recommend handoff to themer.",
+      "input": "Node teaser on /events is using core node.html.twig instead of custom node--event--teaser.html.twig.",
+      "expected_output_patterns": [
+        "node--event--teaser.html.twig",
+        "theme suggestions",
+        "themer",
+        "find_preprocess_chain"
+      ],
+      "prohibited_output_patterns": [
+        "drupal-twig",
+        "edit_file(\"node.html.twig\")",
+        "element_id"
+      ],
+      "predicates": [
+        {"id": "P1", "kind": "contains", "target": "find_preprocess_chain"},
+        {"id": "P2", "kind": "not_contains", "target": "element_id"}
+      ],
+      "assertions": [
+        "must identify missing suggestion registration",
+        "must refer to themer agent and not phantom drupal-twig"
+      ]
+    }
+  ]
+}

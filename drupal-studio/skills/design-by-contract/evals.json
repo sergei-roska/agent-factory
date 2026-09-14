@@ -1,0 +1,40 @@
+{
+  "test_suite": "design-by-contract",
+  "description": "Verification suite for Bertrand Meyer's Design by Contract principles applied to Drupal services and queries.",
+  "grading": {
+    "mode": "hybrid",
+    "predicate_policy": "all_must_pass",
+    "judge": {
+      "grader_role": "auditor",
+      "rubric_source": "assertions",
+      "scale": [0, 5],
+      "min_score": 4,
+      "gating": false
+    }
+  },
+  "test_cases": [
+    {
+      "name": "verify-service-contract",
+      "description": "Verify that a custom service interface declares preconditions and postconditions.",
+      "input": "Define contract for BookingManagerInterface::createBooking(AccountInterface $user, EventInterface $event).",
+      "expected_output_patterns": [
+        "Preconditions",
+        "requires",
+        "Postconditions",
+        "ensures",
+        "Invariants"
+      ],
+      "prohibited_output_patterns": [
+        "allow invalid arguments",
+        "silent failure"
+      ],
+      "predicates": [
+        {"id": "P1", "kind": "contains", "target": "Preconditions"},
+        {"id": "P2", "kind": "contains", "target": "Postconditions"}
+      ],
+      "assertions": [
+        "must declare requires, ensures, and invariants"
+      ]
+    }
+  ]
+}
