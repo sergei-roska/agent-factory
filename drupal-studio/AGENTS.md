@@ -119,3 +119,9 @@
 12. `host_tools` and `shell_allowlist` are DOCUMENTATION-GRADE declarations. They are an
     auditable capability contract only. No runtime enforcer exists, and none is specified.
     Their sole mechanical consumers are `evals.json` lint cases and human review.
+
+13. **Fast-Path Routing for Localized Fixes**:
+    - For localized changes (1-2 files confined to a single plane, e.g. a typo in Twig, a single config key, or a localized bug fix), agents and the delivery conductor may invoke Fast-Path execution (`--fast-path`).
+    - Fast-Path bypasses Phase 1 (Backend foundations) and Phase 2 (Heavy multi-phase planning) macro-orchestration overhead.
+    - Lead dispatches directly to designated Stage 4 micro-workers (`worker:themer`, `worker:backend`, `worker:site-builder`) for atomic synthesis.
+    - **Quality Gate Invariant**: Stage 5 Adversarial Audit (`auditor`) is NEVER bypassed under Fast-Path. Every change must pass quality checks before completion.

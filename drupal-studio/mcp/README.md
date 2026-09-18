@@ -13,8 +13,8 @@ that stop a port before it writes a broken `.mcp.json`.
 
 | Variable | Required | Default | Validation |
 | --- | --- | --- | --- |
-| `AGENT_FORGE_DIR` | yes (defaulted) | `/home/sr/Projects/Workspace/agent-forge` | must contain `servers/<name>/dist/index.js` for local-memory-indexer, local-memory-search, web-observe-capture |
-| `MCP_FORGE_DIR` | yes (defaulted) | `/home/sr/Projects/Workspace/mcp-forge` | must contain `<name>/bin/server.php` for the 8 drupal-* servers |
+| `AGENT_FORGE_DIR` | yes (defaulted) | `mcp/bundle/agent-forge` | must contain `servers/<name>/dist/index.js` for local-memory-indexer, local-memory-search, web-observe-capture, drupal-testing, drupal-sandbox |
+| `MCP_FORGE_DIR` | yes (defaulted) | `mcp/bundle/mcp-forge` | must contain `<name>/bin/server.php` for the 7 drupal-* PHP servers |
 
 ## Optional Environment Variables
 
@@ -38,11 +38,11 @@ that stop a port before it writes a broken `.mcp.json`.
 | `drupal-ops` | stdio | `${MCP_FORGE_DIR}/drupal-ops/bin/server.php` | 15 |
 | `drupal-render` | stdio | `${MCP_FORGE_DIR}/drupal-render/bin/server.php` | 10 |
 | `drupal-db-ops` | stdio | `${MCP_FORGE_DIR}/drupal-db-ops/bin/server.php` | 14 |
-| `drupal-testing` | stdio | `${MCP_FORGE_DIR}/drupal-testing/bin/server.php` | 8 |
-| `drupal-sandbox` | stdio | `${MCP_FORGE_DIR}/drupal-sandbox/bin/server.php` | 5 |
+| `drupal-browser` | stdio | `${MCP_FORGE_DIR}/drupal-browser/bin/server.php` | 7 |
+| `drupal-testing` | stdio | `${AGENT_FORGE_DIR}/servers/drupal-testing/dist/index.js` | 8 |
+| `drupal-sandbox` | stdio | `${AGENT_FORGE_DIR}/servers/drupal-sandbox/dist/index.js` | 5 |
 
-Total: 13 servers, 145 tools (drush-runner is 6 after the `drush_exec_readonly` /
-`drush_exec_mutating` split; it was 5 before that split).
+Total: 14 servers, 152 tools.
 
 ## Resolution Order
 
@@ -54,9 +54,8 @@ highest first:
 3. `mcp/.env` (this directory), parsed as flat `KEY=VALUE` lines with `#` comments skipped
    and values unquoted. Copy `mcp/.env.example` to `mcp/.env` to use this level; `mcp/.env`
    is never created automatically and is not tracked in version control.
-4. The hardcoded literals `/home/sr/Projects/Workspace/agent-forge` and
-   `/home/sr/Projects/Workspace/mcp-forge`, which are the correct values for the primary
-   development machine and remain the final fallback.
+4. Studio autonomous bundle paths (`mcp/bundle/agent-forge` and `mcp/bundle/mcp-forge`),
+   falling back to host workspace locations if bundle is unbuilt.
 
 `port.py` prints the chosen value and its source for each variable, for example:
 `[MCP] AGENT_FORGE_DIR=/home/sr/Projects/Workspace/agent-forge (source: default)`.

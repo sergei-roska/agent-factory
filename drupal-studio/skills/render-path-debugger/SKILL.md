@@ -34,6 +34,8 @@ Activate this skill when:
 ```
 
 ## Output Contract (Draft-07 JSON Schema)
+
+*Synchronized with AGENTS.md ENV-4: Encapsulated within `<handoff_payload>` as the `DrupalStudioHandoffPayload.output` payload.*
 ```json
 {
   "$schema": "http://json-schema.org/draft-07/schema#",

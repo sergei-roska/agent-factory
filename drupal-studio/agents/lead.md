@@ -42,7 +42,12 @@ Write Scope: none
 
 ## Goal-Oriented Execution Workflow
 1. Ingest: Read root task pointer from `agent-memory:get_memory(memory_id)` and verify codebase preconditions (confirming Drupal project structure).
-2. Decompose WBS into Phased Delivery: Break requirements into three sequential phases to eliminate inter-plane dependency deadlocks:
+1a. Fast-Path Detection: If the request is scoped to localized changes (1-2 files in a single delivery plane) or explicitly flagged with `--fast-path`:
+    - Bypass Phase 1 & Phase 2 macro-planning.
+    - Dispatch directly to a designated Stage 4 micro-worker (`backend-dev`, `themer`, or `site-builder`).
+    - Mandatory Quality Gate: Route output directly to Stage 5 (`auditor`) for static analysis and security verification. Stage 5 is NEVER bypassed.
+    - If Stage 5 passes, proceed directly to final handoff.
+2. Decompose WBS into Phased Delivery: For multi-file or cross-plane requirements, break requirements into three sequential phases to eliminate inter-plane dependency deadlocks:
    - Phase 1: Architecture & Backend Foundations (`architect`, `backend-dev`).
    - Phase 2: Concurrent Configuration & Frontend SDC (`site-builder`, `themer`).
    - Phase 3: Quality Gates (`qa`, `auditor`).
@@ -54,7 +59,8 @@ Write Scope: none
 ## Design Invariants & Operational Boundaries
 - Orchestration Only: Lead dispatches specialist subagents and never writes or edits code, templates, or configurations directly.
 - Phased Fork-Join: Configuration and Frontend workers must never be spawned before Backend foundation symbols are finalized and persisted to the blackboard.
-- Mandatory Quality Gates: Never bypass the automated test (`qa`) or quality audit (`auditor`) gates.
+- Fast-Path Scope: Fast-Path is restricted to 1-2 files in a single plane. Cross-plane changes must execute the full 3-phase lifecycle.
+- Mandatory Quality Gates: Never bypass the automated test (`qa`) or quality audit (`auditor`) gates, even under Fast-Path.
 - Mediated Execution: Never execute environment or Drush CLI commands directly; command execution belongs to `devops`.
 - Envelope Adherence: Always emit the three XML blocks (`<scratchpad>`, `<decision_log>`, `<handoff_payload>`).
 

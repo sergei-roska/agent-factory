@@ -85,9 +85,17 @@
         "DRUPAL_ROOT": "${TARGET_DIR}/web"
       }
     },
-    "drupal-testing": {
+    "drupal-browser": {
       "command": "php",
-      "args": ["${MCP_FORGE_DIR}/drupal-testing/bin/server.php"],
+      "args": ["${MCP_FORGE_DIR}/drupal-browser/bin/server.php"],
+      "env": {
+        "PROJECT_ROOT": "${TARGET_DIR}",
+        "ARTIFACTS_DIR": "${TARGET_DIR}/.artifacts/browser"
+      }
+    },
+    "drupal-testing": {
+      "command": "node",
+      "args": ["${AGENT_FORGE_DIR}/servers/drupal-testing/dist/index.js"],
       "env": {
         "PROJECT_ROOT": "${TARGET_DIR}",
         "DRUPAL_ROOT": "${TARGET_DIR}/web",
@@ -95,8 +103,8 @@
       }
     },
     "drupal-sandbox": {
-      "command": "php",
-      "args": ["${MCP_FORGE_DIR}/drupal-sandbox/bin/server.php"],
+      "command": "node",
+      "args": ["${AGENT_FORGE_DIR}/servers/drupal-sandbox/dist/index.js"],
       "env": {
         "PROJECT_ROOT": "${TARGET_DIR}",
         "DRUPAL_ROOT": "${TARGET_DIR}/web"

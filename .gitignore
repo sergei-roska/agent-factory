@@ -22,3 +22,8 @@ htmlcov/
 # Operating system
 .DS_Store
 Thumbs.db
+
+# Dependencies
+node_modules/
+vendor/
+

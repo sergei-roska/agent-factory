@@ -253,6 +253,25 @@ def copy_drush_runner(target_dir: str) -> List[str]:
     return created_files
 
 
+def copy_mcp_bundle(target_dir: str) -> List[str]:
+    """Copy the autonomous MCP bundle into <target_dir>/.agents/mcp/bundle."""
+    agents_root = os.path.join(target_dir, ".agents")
+    dst_bundle = os.path.join(agents_root, "mcp", "bundle")
+    src_bundle = os.path.join(STUDIO_DIR, "mcp", "bundle")
+    created_files: List[str] = []
+    if os.path.exists(src_bundle):
+        if os.path.exists(dst_bundle):
+            shutil.rmtree(dst_bundle)
+        shutil.copytree(src_bundle, dst_bundle, ignore_dangling_symlinks=True,
+                        ignore=shutil.ignore_patterns("*.git*", ".git", "node_modules", "cache"))
+        for root, _, files in os.walk(dst_bundle):
+            for f in files:
+                created_files.append(os.path.join(root, f))
+    return created_files
+
+
+
+
 def port_antigravity(target_dir: str) -> List[str]:
     agents_root = os.path.join(target_dir, ".agents")
     dst_agents = os.path.join(agents_root, "agents")
@@ -317,8 +336,12 @@ def resolve_forge_dirs(args: argparse.Namespace) -> Tuple[str, str]:
     3. mcp/.env (flat KEY=VALUE, '#' comments skipped, values unquoted)
     4. Hardcoded literals (retained, correct for this machine)
     """
-    default_agent_forge_dir = "/home/sr/Projects/Workspace/agent-forge"
-    default_mcp_forge_dir = "/home/sr/Projects/Workspace/mcp-forge"
+    bundle_agent_forge = os.path.join(STUDIO_DIR, "mcp", "bundle", "agent-forge")
+    bundle_mcp_forge = os.path.join(STUDIO_DIR, "mcp", "bundle", "mcp-forge")
+
+    default_agent_forge_dir = bundle_agent_forge if os.path.exists(bundle_agent_forge) else "/home/sr/Projects/Workspace/agent-forge"
+    default_mcp_forge_dir = bundle_mcp_forge if os.path.exists(bundle_mcp_forge) else "/home/sr/Projects/Workspace/mcp-forge"
+
 
     dotenv_values: Dict[str, str] = {}
     dotenv_path = os.path.join(STUDIO_DIR, "mcp", ".env")
@@ -426,6 +449,8 @@ def main() -> None:
                         help="Override AGENT_FORGE_DIR (highest-precedence resolution level)")
     parser.add_argument("--mcp-forge-dir", default=None,
                         help="Override MCP_FORGE_DIR (highest-precedence resolution level)")
+    parser.add_argument("--bundle-mcp", action="store_true",
+                        help="Copy the autonomous MCP bundle directly into <target_dir>/.agents/mcp/bundle")
 
     args = parser.parse_args()
 
@@ -451,11 +476,20 @@ def main() -> None:
     drush_files = copy_drush_runner(target_path)
     total_created.extend(drush_files)
 
+    if getattr(args, "bundle_mcp", False):
+        bundle_files = copy_mcp_bundle(target_path)
+        total_created.extend(bundle_files)
+        print(f"[BUNDLE] Copied {len(bundle_files)} MCP bundle files into .agents/mcp/bundle/")
+
     if not args.no_mcp:
         agent_forge_dir, mcp_forge_dir = resolve_forge_dirs(args)
+        if getattr(args, "bundle_mcp", False):
+            agent_forge_dir = os.path.join(target_path, ".agents", "mcp", "bundle", "agent-forge")
+            mcp_forge_dir = os.path.join(target_path, ".agents", "mcp", "bundle", "mcp-forge")
         mcp_path = port_mcp_config(target_path, agent_forge_dir, mcp_forge_dir)
         total_created.append(mcp_path)
         print(f"[MCP] Configured MCP servers in: {mcp_path}")
+
 
     print(f"=== Successfully ported Drupal Studio ({len(total_created)} files total) ===")
 

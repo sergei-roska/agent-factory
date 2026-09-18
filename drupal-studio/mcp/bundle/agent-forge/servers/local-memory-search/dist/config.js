@@ -1,0 +1,23 @@
+import { homedir } from 'node:os';
+import { resolve } from 'node:path';
+import { SCHEMA_VERSION, DEFAULT_RERANK_MODEL } from './constants.js';
+import { resolveOpenRouterApiKey } from './embedding/openrouterApiKey.js';
+export function getConfig() {
+    return {
+        dataRoot: resolve(process.env['LOCAL_VECTOR_SEARCH_DATA_ROOT'] ??
+            `${homedir()}/.agent-forge/local-memory-search`),
+        defaultProjectPath: resolve(process.env['LOCAL_VECTOR_SEARCH_DEFAULT_PROJECT'] ?? process.cwd()),
+        openrouterBaseUrl: process.env['OPENROUTER_BASE_URL'] ?? 'https://openrouter.ai/api/v1',
+        openrouterApiKey: resolveOpenRouterApiKey(),
+        embedModel: process.env['EMBED_MODEL'],
+        embedDimension: process.env['EMBED_DIMENSION'] ? Number(process.env['EMBED_DIMENSION']) : undefined,
+        rerankModel: process.env['RERANK_MODEL'] ?? DEFAULT_RERANK_MODEL,
+        schemaVersion: SCHEMA_VERSION,
+    };
+}
+export function resolveProjectPath(projectPath) {
+    const raw = projectPath?.trim();
+    if (raw)
+        return resolve(raw);
+    return getConfig().defaultProjectPath;
+}

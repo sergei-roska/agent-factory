@@ -1,0 +1,24 @@
+{
+  "id": "drupal-sandbox",
+  "name": "Drupal Sandbox",
+  "description": "Optional HARD-gated DB mutation boundary: opaque gzipped snapshots and disposable clone create/restore/destroy for allowlisted local/disposable targets only. Disabled unless .drupal-sandbox.json enabled:true. Use ONLY when the user explicitly needs isolated DB clones/snapshots for destructive experiments or safe test DBs. NOT a runtime rung, NOT for reading SQL, NOT for production, NOT for ordinary debug/config/testing discovery (→ drupal-operations-debug / drupal-testing).",
+  "version": "0.1.0",
+  "capabilities": {
+    "tools": true
+  },
+  "domain": "sandbox",
+  "source_of_truth": "database",
+  "related_servers": [
+    "drupal-testing",
+    "drupal-operations-debug"
+  ],
+  "prohibitions": [
+    "Must never run a mutation tool unless .drupal-sandbox.json explicitly sets enabled:true AND the resolved target passes the environment allowlist. This is a hard gate, not a warning.",
+    "Must never operate against a shared or production target; only local/disposable classes are eligible.",
+    "Must never return or read raw SQL contents; snapshots are opaque dumps written to the protected artifact area.",
+    "Must never restore or destroy a target that was not created and fingerprinted by this sandbox service.",
+    "Must never destroy a disposable clone without explicit target confirmation.",
+    "Must never read or write artifacts outside the configured project-scoped artifact directory.",
+    "Must never call another MCP server directly."
+  ]
+}
