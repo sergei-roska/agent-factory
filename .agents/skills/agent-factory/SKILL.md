@@ -1,18 +1,22 @@
 ---
 name: agent-factory
-description: "Master orchestration skill for factory-conductor: parses /factory (init|create|skill|prompt|review) and /doc (<type>|brainstorm|review) commands, classifies subagents into 6 cognitive archetypes, allocates model tier and reasoning depth, drives the universal 6-stage DAG pipeline over an A2A Blackboard protocol with a 2-retry circuit breaker, and compiles the final artifact only after a passing Adversarial Audit quality gate."
+description: "Master orchestration skill for factory-conductor: parses /factory (init|create|skill|prompt|review|spike) and /doc (<type>|brainstorm|review) commands, supports Fast-Path and full 6-stage DAG pipelines, enables Stage 4 on-the-fly micro-subagents, classifies subagents into 6 cognitive archetypes, allocates model tiers, drives Blackboard coordination with a 2-retry circuit breaker, and compiles artifacts only after passing Adversarial Audit."
 ---
 
 # Agent Factory (factory-conductor)
 
-Master orchestration skill for `factory-conductor`, the heuristic cognitive decision engine that coordinates a multi-agent workforce across agent synthesis, system audits, product architecture (PRD, Technical Specifications / TZ), prompt engineering, and structured brainstorming. [grounded: sources/factory_conductor_skill_spec_prompt.md:L12] It does not rely on hardcoded agent names: it dynamically classifies any encountered subagent by archetype, allocates model tiers and reasoning depths, and synthesizes DAG execution pipelines. [grounded: sources/factory_conductor_skill_spec_prompt.md:L6]
+Master orchestration skill for `factory-conductor`, the heuristic cognitive decision engine that coordinates a multi-agent workforce across agent synthesis, system audits, product architecture (PRD, Technical Specifications / TZ), prompt engineering, structured brainstorming, and rapid exploratory spikes. [grounded: sources/factory_conductor_skill_spec_prompt.md:L12] It does not rely on hardcoded agent names: it dynamically classifies any encountered subagent by archetype, allocates model tiers and reasoning depths, and synthesizes DAG execution pipelines. [grounded: sources/factory_conductor_skill_spec_prompt.md:L6]
 
 Detail tables, algorithms, and worked examples referenced below live in `references/roles.md`, `references/archetypes.md`, `references/model_policy.md`, `references/pipelines.md`, and `references/blackboard.md`. This file owns only the master runbook: intent parsing, workspace resolution, the execution loop, and the pre-write quality gate.
 
 ## Decisions (frozen)
 
 - All multi-agent communication occurs over MCP `agent-memory` as pointer dispatches; subagent prompt context never contains serialized file dumps. [grounded: sources/factory_conductor_skill_spec_prompt.md:L144]
-- All command routes execute the full 6-stage universal pipeline (Stage 1 through Stage 6). [extrapolated: the source states the universal pattern applies to "every robust analytical or synthesis task" with no stated exception (L96-L97) and only `/factory create` is explicitly confirmed as full 6-stage (L121); no source line states this for the other routes, so this is an inference from the "every ... task" wording, not an enumerated fact - see Open questions] Whether any route is intended to run a narrower subset remains an open question (see Open questions).
+- Standard command routes execute the full 6-stage universal pipeline (Stage 1 through Stage 6) by default.
+- Fast-Path routing (`--fast-path` flag or tactical bounded fixes) bypasses Stages 1-3 (Sanitize & Ground, Model & Scope, Specify & Contract) and dispatches directly to Stage 4 (Synthesize & Assemble).
+- Non-negotiable Quality Gate Invariant: Stage 5 (Adversarial Audit / DoD verification by `executability-critic`) is NEVER skipped on any pipeline, including Fast-Path.
+- Stage 4 Micro-Workers: During Stage 4 (Synthesize & Assemble), the synthesizer is explicitly authorized to spawn transient on-the-fly micro-workers (`worker:search`, `worker:draft`, `worker:linter-fixer`) to decompose synthesis without polluting the macro DAG.
+- Exploratory Spikes (`/factory spike`): Rapid unconstrained prototyping in `<target_dir>/.agents/spikes/<name>/` before formal ingestion into the factory pipeline.
 - `--model pro|fast` (L83) is applied as an opaque override string that replaces the Model Selection Matrix tier lookup outright for every attempt of the invocation, rather than being mapped onto the four internal tier names `flash`/`pro`/`inherit`/`flash_lite` (L75-L80), since the source never reconciles the flag's two literals with the matrix's four tier names. [extrapolated: minimal non-inventive resolution; see `references/model_policy.md` and Open questions]
 - A stage whose `attempt:0` (or later) model tier is already `pro` (or `inherit` resolved to `pro`) holds at `pro` on any further retry, since no tier above `pro` is defined anywhere in the Model Selection Matrix. [extrapolated: absence of a higher tier forces a hold, not an invented tier]
 - Maximum retries per stage: 2, expressed as `attempt:0`, `attempt:1`, `attempt:2` (3 total dispatch attempts, 2 of which are retries). [grounded: sources/factory_conductor_skill_spec_prompt.md:L134]
@@ -24,9 +28,9 @@ Detail tables, algorithms, and worked examples referenced below live in `referen
 
 ### Positive Triggers (MUST Run)
 
-- A raw command beginning with `/factory ` followed by one of: `init`, `create`, `skill`, `prompt`, `review`.
+- A raw command beginning with `/factory ` followed by one of: `init`, `create`, `skill`, `prompt`, `review`, `spike`.
 - A raw command beginning with `/doc ` followed by one of: `prd`, `tz`, `adr`, `task`, `brainstorm`, `review`.
-- Any request to synthesize a new subagent, attach a skill to an existing agent, audit an external agent/prompt/spec for fidelity or executability, generate `prd`/`tz`/`adr`/`task` documentation, synthesize a production prompt from requirements, or run structured multi-perspective brainstorming, when the request should be routed through classified subagents rather than answered directly.
+- Any request to synthesize a new subagent, attach a skill to an existing agent, audit an external agent/prompt/spec for fidelity or executability, generate `prd`/`tz`/`adr`/`task` documentation, synthesize a production prompt from requirements, run structured multi-perspective brainstorming, or execute an exploratory spike.
 - Any request to classify an unfamiliar subagent into a cognitive archetype, or to determine model tier/reasoning depth for a dispatch.
 
 ### Negative Triggers (MUST NOT Run)
@@ -44,15 +48,17 @@ Detail tables, algorithms, and worked examples referenced below live in `referen
   "required": ["command"],
   "additionalProperties": false,
   "properties": {
-    "command": { "type": "string", "enum": ["init", "create", "skill", "review", "doc", "prompt", "brainstorm"] },
+    "command": { "type": "string", "enum": ["init", "create", "skill", "review", "doc", "prompt", "brainstorm", "spike"] },
     "target_dir": { "type": "string", "minLength": 1 },
     "profile": { "type": "string", "enum": ["core", "full"] },
     "name": { "type": "string", "minLength": 1 },
+    "goal": { "type": "string", "minLength": 1 },
     "source": { "type": "string", "minLength": 1 },
     "target": { "type": "string", "minLength": 1 },
     "target_path": { "type": "string", "minLength": 1 },
     "mode": { "type": "string", "enum": ["fidelity", "executability", "all"] },
     "fix": { "type": "boolean", "default": false },
+    "fast_path": { "type": "boolean", "default": false },
     "doc_type": { "type": "string", "enum": ["prd", "tz", "adr", "task"] },
     "subject": { "type": "string", "minLength": 1 },
     "output": { "type": "string", "minLength": 1 },
@@ -67,7 +73,8 @@ Detail tables, algorithms, and worked examples referenced below live in `referen
     { "if": { "properties": { "command": { "const": "review" } } }, "then": { "required": ["target_path"] } },
     { "if": { "properties": { "command": { "const": "doc" } } }, "then": { "required": ["doc_type", "subject"] } },
     { "if": { "properties": { "command": { "const": "prompt" } } }, "then": { "required": ["name", "reqs"] } },
-    { "if": { "properties": { "command": { "const": "brainstorm" } } }, "then": { "required": ["topic"] } }
+    { "if": { "properties": { "command": { "const": "brainstorm" } } }, "then": { "required": ["topic"] } },
+    { "if": { "properties": { "command": { "const": "spike" } } }, "then": { "required": ["name", "goal"] } }
   ]
 }
 ```
@@ -94,14 +101,27 @@ Field grounding: `command`/`target_dir`/`profile` from `/agent init <target_dir>
    2. Write a root Blackboard entry to `agent-memory` tagged `work-item`, `wi:<task_id>` (see `references/blackboard.md`). Store the `memory_id` returned by this write as `root_work_item_memory_id` for use at terminal transition steps. [grounded: sources/factory_conductor_skill_spec_prompt.md:L159,L163; `root_work_item_memory_id` storage is [extrapolated]: required by the Work-Item Terminal-State Protocol in `references/blackboard.md`]
    3. Set `stage_trace = []`.
 5. **Pipeline Assembly**
-   1. Select the ordered stage list for `command`: the universal 6-stage lifecycle (Sanitize & Ground -> Model & Scope -> Specify & Contract -> Synthesize & Assemble -> Adversarial Audit -> Compile & Persist), per the Decisions section's command-route coverage rule and `references/pipelines.md`. [grounded: sources/factory_conductor_skill_spec_prompt.md:L96-L115]
+   1. IF `command == "spike"`:
+      - Scaffold isolated workspace `<target_dir>/.agents/spikes/<name>/`.
+      - Launch unconstrained exploratory agent with goal instruction.
+      - Generate prototype code/mockup and `SPIKE_SUMMARY.md`.
+      - Return `status = "SUCCESS"` with output path to spike directory.
+   2. ELSE IF `fast_path == true`:
+      - Record Stages 1-3 as SKIPPED in `stage_trace`:
+        - Append `{stage: "sanitize_ground", archetype: null, secondary_archetype: null, attempt: 0, model_used: "n/a", verdict: "PASS", status: "SKIPPED", pro_validated: false}`.
+        - Append `{stage: "model_scope", archetype: null, secondary_archetype: null, attempt: 0, model_used: "n/a", verdict: "PASS", status: "SKIPPED", pro_validated: false}`.
+        - Append `{stage: "specify_contract", archetype: null, secondary_archetype: null, attempt: 0, model_used: "n/a", verdict: "PASS", status: "SKIPPED", pro_validated: false}`.
+      - Select execution stages: `["synthesize_assemble", "adversarial_audit"]`.
+   3. ELSE:
+      - Select the universal 6-stage lifecycle (Sanitize & Ground -> Model & Scope -> Specify & Contract -> Synthesize & Assemble -> Adversarial Audit -> Compile & Persist), per the Decisions section's command-route coverage rule and `references/pipelines.md`. [grounded: sources/factory_conductor_skill_spec_prompt.md:L96-L115]
 
 6. **Stage Execution Loop** (covers Stages 1-5; Stage 6 is Step 8)
-   For each stage `S` in the Step 5 list, in order:
+   For each stage `S` in the Step 5 execution list, in order:
    1. Set `attempt = 0`.
    2. Classify the target subagent's archetype per `references/archetypes.md` and `references/roles.md`. Set `archetype` to the resulting primary archetype and `secondary_archetype` to the resulting secondary archetype if the classification heuristic assigned one, else `null`. [grounded: sources/factory_conductor_skill_spec_prompt.md:L63] Then select model tier and reasoning depth per `references/model_policy.md` (Model Selection Matrix, two-option tie-break, `--model` override, escalation-on-failure, and pro-tier-hold rules from the Decisions section), using `archetype` (the primary) for tiering. [extrapolated: see `references/archetypes.md`'s Deterministic Application Rule]
    3. Set `pro_validated = false`. IF the selected tier is `pro`: require the dispatched subagent to structure its response with `<scratchpad>`, `<decision_log>`, `<handoff_payload>` per `references/model_policy.md`. [grounded: sources/factory_conductor_skill_spec_prompt.md:L85-L88]
-   4. Dispatch: write a pointer-dispatch object (`task_id`, `memory_id`, `caller_role: "factory-conductor"`, `target_role`, `action_mode`, `target_dir`, and optional `assigned_skills`) to `agent-memory`, per the pointer dispatch format in `references/blackboard.md`. Conductor resolves authorized skills for `target_role` per the Role-Based Skill Access Control Matrix in `references/roles.md` and passes them via `assigned_skills` so the target subagent loads only relevant skills Just-in-Time. [extrapolated: implements JIT skill allocation to prevent context bloat as catalog expands]
+   4. Dispatch: write a pointer-dispatch object (`task_id`, `memory_id`, `caller_role: "factory-conductor"`, `target_role`, `action_mode`, `target_dir`, and optional `assigned_skills`) to `agent-memory`, per the pointer dispatch format in `references/blackboard.md`. Conductor resolves authorized skills for `target_role` per the Role-Based Skill Access Control Matrix in `references/roles.md` and passes them via `assigned_skills` so the target subagent loads only relevant skills Just-in-Time.
+      - Stage 4 Micro-Worker Authorization: When `S == "synthesize_assemble"`, target role (`workflow-designer` or domain specialist) is explicitly authorized to spawn transient on-the-fly micro-workers (`worker:search`, `worker:draft`, `worker:linter-fixer`) to decompose synthesis without polluting the macro DAG. Micro-worker outputs consolidate into the synthesizer's final handoff pointer.
    5. Await the subagent's returned `verdict:PASS` or `verdict:FAIL`. IF the selected tier was `pro`: run `references/model_policy.md`'s validation procedure and set `pro_validated = true` if it completed (regardless of PASS/FAIL outcome, since `pro_validated` records that the check ran, not that it passes); a validation failure is treated as `verdict:FAIL` regardless of the payload's claimed verdict. Once the verdict is determined, persist a stage-level handoff record per the following two-step sequence (see `references/blackboard.md` Handoff Conflict Resolution for full protocol):
       - IF `attempt > 0`: first call `search_memories(tags=["handoff", "wi:<task_id>", "stage:<S>"])`, identify the non-obsolete record with the highest prior `attempt` value as `prev_memory_id`, then call `update_memory(memory_id=prev_memory_id, tags=[...its existing tags..., "status:obsolete"])` to retract it. IF this `update_memory` call fails: treat the failure as a `verdict:FAIL` for the current attempt and route through the circuit-breaker retry logic in Step 6.7 without writing the new record.
       - Write the new handoff record to `agent-memory` tagged `handoff`, `role:<name>`, `archetype:<type>` (one tag per archetype in `{archetype, secondary_archetype}` that is non-null), `wi:<task_id>`, `stage:<S>`, `attempt:<n>`, `verdict:PASS`/`verdict:FAIL`, `scope:<context>`, per `references/blackboard.md`. For retry records (`attempt > 0`) include `supersedes:<prev_memory_id>` in the record content. [grounded: sources/factory_conductor_skill_spec_prompt.md:L158-L166; `stage:<S>` tag and retract-then-supersede sequence are [extrapolated]: mechanically required for the Handoff Conflict Resolution read rule in `references/blackboard.md`]

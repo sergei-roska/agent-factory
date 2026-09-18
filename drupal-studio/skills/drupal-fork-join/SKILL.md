@@ -26,20 +26,42 @@ Activate this skill when:
   "$schema": "http://json-schema.org/draft-07/schema#",
   "title": "DrupalForkJoinInput",
   "type": "object",
-  "required": ["task_id", "branches"],
+  "required": ["task_id"],
   "additionalProperties": false,
   "properties": {
     "task_id": {"type": "string"},
+    "phases": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "required": ["phase_id", "branches"],
+        "properties": {
+          "phase_id": {"type": "string"},
+          "branches": {
+            "type": "array",
+            "minItems": 1,
+            "items": {
+              "type": "object",
+              "required": ["branch_id", "owner_role"],
+              "properties": {
+                "branch_id": {"type": "string"},
+                "owner_role": {"type": "string", "enum": ["site-builder", "backend-dev", "themer", "architect"]}
+              }
+            }
+          }
+        }
+      }
+    },
     "branches": {
       "type": "array",
-      "minItems": 2,
+      "minItems": 1,
       "items": {
         "type": "object",
         "required": ["branch_id", "owner_role"],
         "additionalProperties": false,
         "properties": {
           "branch_id": {"type": "string"},
-          "owner_role": {"type": "string", "enum": ["site-builder", "backend-dev", "themer"]}
+          "owner_role": {"type": "string", "enum": ["site-builder", "backend-dev", "themer", "architect"]}
         }
       }
     },
@@ -77,8 +99,9 @@ Activate this skill when:
 ## Design-by-Contract (DbC)
 
 ### Preconditions (requires)
-- Every `branch_id` is unique within `branches`.
-- No two branches declare an overlapping write scope (enforced upstream by AGENTS.md I-3).
+- Every `branch_id` is unique within `branches` and across `phases`.
+- No two concurrent branches declare an overlapping write scope (enforced upstream by AGENTS.md I-3).
+- Downstream dependent tracks (Configuration, Frontend) must be placed in a subsequent phase relative to foundational tracks (Backend).
 
 ### Postconditions (ensures)
 - `barrier_status` is `JOINED` only if every branch's `verdict` is `PASS`.
@@ -91,26 +114,19 @@ Activate this skill when:
 - A `TIMED_OUT` barrier never silently degrades to `JOINED`.
 
 ## Procedure
-1. Fork Journal:
-   - Call `agent-memory:store_memory(type:"task", title:"fork-<task_id>", content:<branches>,
-     tags:["fork-join", "wi:<task_id>"])`
-2. Dispatch Branches:
-   - REASONING: dispatch each branch to its `owner_role` subagent with an isolated write scope
-     and no shared mutable state between branches.
-3. Poll Branch State:
-   - Call `agent-memory:search_memories(tags:["wi:<task_id>", "branch-result"])`
-   - REASONING: repeat polling until every branch reports a terminal verdict or
-     `barrier_timeout_seconds` elapses.
-4. Evaluate Barrier:
-   - REASONING: if every branch verdict is PASS, set barrier_status = JOINED; if the timeout
-     elapsed first, set barrier_status = TIMED_OUT; if any branch is FAIL, set
-     barrier_status = PARTIAL_FAIL.
-5. Merge in Deterministic Order:
-   - REASONING: merge branch_results in the initial branch declaration order, never in
-     completion order, so the result is reproducible across retries.
-6. Join Journal:
-   - Call `agent-memory:store_memory(type:"solution", title:"join-<task_id>", content:<merged
-     output>, tags:["fork-join", "wi:<task_id>"])`
+1. Phased Execution Driver:
+   - If `phases` is provided, iterate through each phase sequentially.
+   - For each phase:
+     a. Fork Journal: Call `agent-memory:store_memory(type:"task", title:"fork-<task_id>-<phase_id>", content:<branches>, tags:["fork-join", "wi:<task_id>", "phase:<phase_id>"])`.
+     b. Dispatch Phase Branches: Dispatch branches for the current phase concurrently with isolated scopes. Inject prior phase Blackboard pointers so downstream workers ingest upstream symbols.
+     c. Poll Phase Barrier: Call `agent-memory:search_memories(tags:["wi:<task_id>", "branch-result"])` until all branches in current phase report terminal verdicts.
+     d. Evaluate Phase Barrier: If any branch reports `FAIL`, set `barrier_status = PARTIAL_FAIL` and halt execution immediately (tripping circuit breaker).
+2. Fallback Flat Fork (when `phases` omitted):
+   - Execute all branches in `branches` concurrently, blocking at single barrier.
+3. Merge in Deterministic Order:
+   - REASONING: merge branch_results in the initial branch declaration order across phases.
+4. Join Journal:
+   - Call `agent-memory:store_memory(type:"solution", title:"join-<task_id>", content:<merged output>, tags:["fork-join", "wi:<task_id>"])`.
 
 ## Failure Modes
 | Code | Trigger | Detection | Recovery | Terminal? |

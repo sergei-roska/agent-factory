@@ -432,16 +432,17 @@ The factory conductor orchestrates workflows via two dedicated command categorie
 | Command | Objective | Output Location |
 |:---|:---|:---|
 | `/factory init <target_dir> [--profile <core\|full>]` | Deploy foundational subagent pack into target external workspace | `<target_dir>/.agents/` |
-| `/factory create <name> --source <path> [--target-dir <path>]` | Synthesize new autonomous agent with full skills from source | `<target_dir>/.agents/agents/<name>/` |
-| `/factory skill <name> --target <agent> --source <path> [--target-dir <path>]` | Extract and attach atomic skill to an agent in any project | `<target_dir>/.agents/skills/<name>/` |
-| `/factory prompt <name> --reqs <path> [--output <path>]` | Engineer deterministic technical prompt from complex requirements | `<output>` or `prompts/<name>.md` |
+| `/factory create <name> --source <path> [--target-dir <path>] [--fast-path]` | Synthesize new autonomous agent with full skills from source | `<target_dir>/.agents/agents/<name>/` |
+| `/factory skill <name> --target <agent> --source <path> [--target-dir <path>] [--fast-path]` | Extract and attach atomic skill to an agent in any project | `<target_dir>/.agents/skills/<name>/` |
+| `/factory prompt <name> --reqs <path> [--output <path>] [--fast-path]` | Engineer deterministic technical prompt from complex requirements | `<output>` or `prompts/<name>.md` |
+| `/factory spike <name> --goal <str> [--target-dir <path>]` | Rapid unconstrained exploratory prototyping before formalization | `<target_dir>/.agents/spikes/<name>/` |
 | `/factory review <target_path> [--mode fidelity\|executability\|all] [--fix]` | Audit, stress-test, or refactor an existing agent, skill, or prompt | In-place or audit report |
 
 #### 6.1.2. Documentation Commands (`/doc`) - Specifications and Ideation
 
 | Command | Objective | Output Location |
 |:---|:---|:---|
-| `/doc <type> <subject> [--source <path>] [--output <path>]` | Generate formal documentation (`prd`, `tz`, `adr`, `task`) | `<output>` or `docs/<type>/` |
+| `/doc <type> <subject> [--source <path>] [--output <path>] [--fast-path]` | Generate formal documentation (`prd`, `tz`, `adr`, `task`) | `<output>` or `docs/<type>/` |
 | `/doc brainstorm <topic> [--source <path>] [--output <path>]` | Run multi-agent structured ideation and trade-off analysis | `<output>` or `docs/brainstorming/` |
 | `/doc review <target_path> [--mode fidelity\|executability\|all] [--fix]` | Audit, stress-test, or refactor formal documentation and specs | In-place or audit report |
 
@@ -452,17 +453,18 @@ The conductor accepts commands either from chat slash syntax (`/factory ...`, `/
 | Invocation Syntax | Normalized `command` | Mandatory Extracted Parameters | Optional Flags & Defaults |
 |:---|:---|:---|:---|
 | `/factory init <target_dir> [--profile <core\|full>]` | `"init"` | `target_dir: <path>` | `profile: "core"` (default: `"core"`) |
-| `/factory create <name> --source <path> [--target-dir <path>]` | `"create"` | `name: <str>`, `source: <path>` | `target_dir: <path>` (default: `"."`) |
-| `/factory skill <name> --target <agent> --source <path> [--target-dir <path>]` | `"skill"` | `name: <str>`, `target: <str>`, `source: <path>` | `target_dir: <path>` (default: `"."`) |
-| `/factory prompt <name> --reqs <path> [--output <path>]` | `"prompt"` | `name: <str>`, `reqs: <path>` | `output: <path>` (default: `prompts/<name>.md`) |
+| `/factory create <name> --source <path> [--target-dir <path>] [--fast-path]` | `"create"` | `name: <str>`, `source: <path>` | `target_dir: <path>` (default: `"."`), `fast_path: false` |
+| `/factory skill <name> --target <agent> --source <path> [--target-dir <path>] [--fast-path]` | `"skill"` | `name: <str>`, `target: <str>`, `source: <path>` | `target_dir: <path>` (default: `"."`), `fast_path: false` |
+| `/factory prompt <name> --reqs <path> [--output <path>] [--fast-path]` | `"prompt"` | `name: <str>`, `reqs: <path>` | `output: <path>` (default: `prompts/<name>.md`), `fast_path: false` |
+| `/factory spike <name> --goal <str> [--target-dir <path>]` | `"spike"` | `name: <str>`, `goal: <str>` | `target_dir: <path>` (default: `"."`) |
 | `/factory review <target_path> [--mode <mode>] [--fix]` | `"review"` | `target_path: <path>` | `mode: "all"`, `fix: false` |
-| `/doc <type> <subject> [--source <path>] [--output <path>]` | `"doc"` | `doc_type: "<type>"`, `subject: <str>` | `source: <path>`, `output: <path>` |
+| `/doc <type> <subject> [--source <path>] [--output <path>] [--fast-path]` | `"doc"` | `doc_type: "<type>"`, `subject: <str>` | `source: <path>`, `output: <path>`, `fast_path: false` |
 | `/doc brainstorm <topic> [--source <path>] [--output <path>]` | `"brainstorm"` | `topic: <str>` | `source: <path>`, `output: <path>` |
 | `/doc review <target_path> [--mode <mode>] [--fix]` | `"review"` | `target_path: <path>` | `mode: "all"`, `fix: false` |
 
 ##### Grammar Normalization Rules
 1. **Positional Arguments**: Positional values are assigned strictly in the sequence declared in the syntax table.
-2. **Flag Extraction**: Key-value pairs (`--flag value`) and boolean switches (`--fix`) are stripped and mapped to corresponding JSON properties.
+2. **Flag Extraction**: Key-value pairs (`--flag value`) and boolean switches (`--fix`, `--fast-path`) are stripped and mapped to corresponding JSON properties.
 3. **Enum Validation**:
    - `doc_type`: Must be one of `["prd", "tz", "adr", "task"]`.
    - `profile`: Must be one of `["core", "full"]` (defaults to `"core"`).
@@ -578,6 +580,66 @@ If any disk error, permissions fault, or verification check fails during Phase 1
 #### Idempotency Key Semantics
 Every execution generates a deterministic idempotency key from `hash(command, target_dir, name, source_hash)`. If a command is re-run with the same key on a previously successful task, the conductor returns the existing cached result without re-executing mutations.
 
+### 6.2.3. Hybrid Orchestration: Fast-Path vs Full-DAG Routing
+
+To balance deterministic rigor against token latency and iteration velocity, the orchestrator implements a dual-mode routing classifier:
+
+1. **Routing Classification Matrix**:
+   - **Full-DAG Execution (Default)**:
+     - *Triggers*: New agent/skill synthesis (`create`, `skill`), architectural specifications (`doc tz`, `doc prd`), cross-module refactors, or operations without the `--fast-path` flag.
+     - *Pipeline*: Full 6-stage lifecycle (Stages 1 -> 2 -> 3 -> 4 -> 5 -> 6).
+   - **Fast-Path Execution (`--fast-path` flag or Tactical Invocations)**:
+     - *Triggers*: Explicit `--fast-path` flag, bounded single-function fixes, prompt wording adjustments, or minor documentation errata.
+     - *Pipeline*: Bypasses Stages 1-3 (Sanitize & Ground, Model & Scope, Specify & Contract); dispatches directly to Stage 4 (Synthesize & Assemble).
+     - *Non-Negotiable Quality Gate Invariant*: **Stage 5 (Adversarial Audit / DoD verification by `executability-critic`) is NEVER skipped**. Regardless of whether synthesis took 5 seconds on Fast-Path or 5 minutes on Full-DAG, no artifact may be promoted to Stage 6 persistence without an independent `verdict:PASS` from Stage 5.
+
+2. **Fast-Path State and Blackboard Stamping**:
+   - On Fast-Path runs, the conductor registers the task in Blackboard tagged `wi:<task_id>`, `mode:fast-path`.
+   - `stage_trace` records `{ stage: "sanitize_ground", status: "SKIPPED" }`, `{ stage: "model_scope", status: "SKIPPED" }`, `{ stage: "specify_contract", status: "SKIPPED" }` with `model_used: "n/a"`, `verdict: "PASS"`, `pro_validated: false`.
+
+### 6.2.4. Stage 4 Micro-Subagent Delegation Protocol (On-the-Fly Workers)
+
+During Stage 4 (Synthesize & Assemble), the designated synthesizer (`workflow-designer` or domain specialist) is authorized to spawn ephemeral micro-subagents on-the-fly to decompose complex synthesis tasks into atomic units without polluting the macro DAG:
+
+1. **Micro-Worker Archetypes & Capabilities**:
+   - `worker:search` (`tier:fast`): Explores local code repositories, reads documentation, or traces symbol definitions.
+   - `worker:draft` (`tier:inherit`): Generates candidate code or text blocks against schemas provided by Stage 3.
+   - `worker:linter-fixer` (`tier:fast`): Applies deterministic formatting, fixes syntax errors, and validates 7-bit ASCII constraints.
+2. **Context and Boundary Isolation**:
+   - Micro-workers execute in transient context windows. They receive only the specific leaf-task instruction and reference snippets.
+   - Micro-workers MUST NOT write directly to the target destination workspace or mutate the Blackboard's root work-item.
+   - All micro-worker outputs return to the Stage 4 synthesizer in-session.
+3. **Consolidation and Stage Handoff**:
+   - The Stage 4 synthesizer reviews, verifies, and consolidates micro-worker outputs into the final staged artifact.
+   - Synthesizer persists a single coherent handoff record to `agent-memory` tagged `[handoff, role:workflow-designer, wi:<task_id>, stage:synthesize_assemble, verdict:PASS]`. The macro DAG sees only a clean, unified Stage 4 outcome.
+
+### 6.2.5. Spike-to-Formalize Lifecycle (`/factory spike`)
+
+For exploratory discovery when requirements are underspecified and formal sources of truth do not yet exist:
+
+1. **Phase 1: Exploratory Spike (`/factory spike <name> --goal <str>`)**:
+   - Conductor launches an unconstrained ephemeral agent in an isolated scratchpad workspace (`<target_dir>/.agents/spikes/<name>/`).
+   - The agent rapidly experiments, tests libraries, crafts mockups, and validates technical feasibility with zero gate friction (bypassing `fidelity-skeptic` and schema checks).
+   - The output of Phase 1 is a working prototype accompanied by a `SPIKE_SUMMARY.md` documenting discovered constraints, APIs, and edge cases.
+2. **Phase 2: Formalization Pipeline**:
+   - Once the spike is validated, the developer or conductor feeds the spike directory into the formal factory pipeline:
+     ```bash
+     /factory create <name> --source <target_dir>/.agents/spikes/<name>/ --target-dir <target_dir>
+     ```
+   - The factory treats the spike artifacts as raw source material: `fidelity-skeptic` strips hacks, `domain-architect` models formal boundaries, `contract-specifier` authors rigid schemas, and `executability-critic` authors regression evals.
+
+### 6.2.6. Hierarchical OpenTelemetry Tracing for Dynamic Subagents
+
+To maintain complete observability across both macro DAG stages and micro-worker invocations:
+
+1. **Span Hierarchy**:
+   - **Root Span**: Encompasses the entire work item (`task_id: FACT-YYYY-NNN`).
+   - **Stage Spans**: Child spans corresponding to Stages 1 through 6 (`stage:sanitize_ground`, `stage:synthesize_assemble`, etc.).
+   - **Micro-Worker Spans**: Internal child spans (`span_kind: "internal"`) nested under Stage 4, tagged with `worker_role`, `worker_archetype`, prompt tokens, completion tokens, and latency.
+2. **Telemetry Export**:
+   - Spans are written to local JSONL logs (`telemetry_logs/`) and exported via OTLP / Langfuse / Phoenix.
+   - `telemetry_report.py` visualizes both DAG stage latency and micro-worker token consumption in the stage error and latency heatmap.
+
 ---
 
 ### 6.3. Topological Bootstrapping Order (`/factory init`)
@@ -665,16 +727,18 @@ When deploying into target external workspaces via `/factory init <target_dir> [
   "properties": {
     "command": {
       "type": "string",
-      "enum": ["init", "create", "skill", "review", "doc", "prompt", "brainstorm"]
+      "enum": ["init", "create", "skill", "review", "doc", "prompt", "brainstorm", "spike"]
     },
     "target_dir": { "type": "string", "minLength": 1 },
     "profile": { "type": "string", "enum": ["core", "full"] },
     "name": { "type": "string", "minLength": 1 },
+    "goal": { "type": "string", "minLength": 1 },
     "source": { "type": "string", "minLength": 1 },
     "target": { "type": "string", "minLength": 1 },
     "target_path": { "type": "string", "minLength": 1 },
     "mode": { "type": "string", "enum": ["fidelity", "executability", "all"] },
     "fix": { "type": "boolean", "default": false },
+    "fast_path": { "type": "boolean", "default": false },
     "doc_type": { "type": "string", "enum": ["prd", "tz", "adr", "task"] },
     "subject": { "type": "string", "minLength": 1 },
     "output": { "type": "string", "minLength": 1 },
@@ -689,7 +753,8 @@ When deploying into target external workspaces via `/factory init <target_dir> [
     { "if": { "properties": { "command": { "const": "review" } } }, "then": { "required": ["target_path"] } },
     { "if": { "properties": { "command": { "const": "doc" } } }, "then": { "required": ["doc_type", "subject"] } },
     { "if": { "properties": { "command": { "const": "prompt" } } }, "then": { "required": ["name", "reqs"] } },
-    { "if": { "properties": { "command": { "const": "brainstorm" } } }, "then": { "required": ["topic"] } }
+    { "if": { "properties": { "command": { "const": "brainstorm" } } }, "then": { "required": ["topic"] } },
+    { "if": { "properties": { "command": { "const": "spike" } } }, "then": { "required": ["name", "goal"] } }
   ]
 }
 ```
@@ -708,7 +773,7 @@ When deploying into target external workspaces via `/factory init <target_dir> [
     },
     "command": {
       "type": "string",
-      "enum": ["init", "create", "skill", "review", "doc", "prompt", "brainstorm"]
+      "enum": ["init", "create", "skill", "review", "doc", "prompt", "brainstorm", "spike"]
     },
     "task_id": { "type": ["string", "null"] },
     "stage_trace": {
@@ -726,6 +791,7 @@ When deploying into target external workspaces via `/factory init <target_dir> [
           "attempt": { "type": "integer", "minimum": 0, "maximum": 2 },
           "model_used": { "type": "string" },
           "verdict": { "type": "string", "enum": ["PASS", "FAIL"] },
+          "status": { "type": "string", "enum": ["EXECUTED", "SKIPPED"] },
           "pro_validated": { "type": "boolean" }
         }
       }

@@ -106,6 +106,32 @@ class DAGTracer:
         self.active_spans[span_id] = span
         return span
 
+    def start_micro_worker_span(self, trace_id: str, parent_stage_span_id: str,
+                                worker_name: str, worker_role: str,
+                                model: str = "fast",
+                                attributes: Optional[Dict[str, Any]] = None) -> GenAISpan:
+        """Spawn an internal child span for an on-the-fly micro-worker under a stage span."""
+        span_id = f"span_{uuid.uuid4().hex[:16]}"
+        system = "anthropic" if "claude" in model.lower() else "openai" if "gpt" in model.lower() else "gemini" if "gemini" in model.lower() else "unknown"
+        span_attrs = {
+            "gen_ai.system": system,
+            "gen_ai.request.model": model,
+            "gen_ai.operation.name": "invoke_micro_worker",
+            "agent.role": worker_role,
+            "agent.archetype": "micro_worker",
+            "dag.stage": "synthesize_assemble",
+            "worker.name": worker_name,
+            "span.kind": "internal",
+            "service.name": self.service_name,
+        }
+        if attributes:
+            span_attrs.update(attributes)
+        span = GenAISpan(trace_id, span_id, parent_stage_span_id, f"worker:{worker_name}",
+                         "synthesize_assemble", worker_role, "micro_worker", model, time.time(),
+                         attributes=span_attrs)
+        self.active_spans[span_id] = span
+        return span
+
     def inject_context(self, dispatch_payload: Dict[str, Any], span: GenAISpan) -> Dict[str, Any]:
         """Inject custom Blackboard context and a W3C traceparent header."""
         payload = dict(dispatch_payload)
@@ -145,6 +171,12 @@ class DAGTracer:
         if self.export_on_end:
             self.export_backends(span.trace_id)
         return span
+
+    def end_micro_worker_span(self, span_id: str, verdict: str = "PASS",
+                              error_type: Optional[str] = None,
+                              error_message: Optional[str] = None) -> Optional[GenAISpan]:
+        """Close a micro-worker child span."""
+        return self.end_stage_span(span_id, verdict, error_type, error_message)
 
     def _export_span_to_jsonl(self, span: GenAISpan) -> None:
         path = os.path.join(self.output_dir, f"trace_{span.trace_id}.jsonl")

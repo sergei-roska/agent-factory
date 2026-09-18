@@ -48,11 +48,24 @@ The source states the universal pattern applies to "every robust analytical or s
 | Factory | skill | `/factory skill <name> --target <agent> --source <path> [--target-dir <path>]` | Extracts and attaches a deterministic skill to an existing agent. |
 | Factory | prompt | `/factory prompt <name> --reqs <path> [--output <path>]` | Synthesizes zero-drift production prompts from ambiguous or complex requirements. |
 | Factory | review | `/factory review <target_path> [--mode fidelity\|executability\|all] [--fix]` | Runs targeted verification or in-place refactoring on external agents, skills, or prompts. |
-| Doc | doc | `/doc <type> <subject> [--source <path>] [--output <path>]` | Generates `prd`, `tz` (Technical Specification), `adr`, or `task` documentation. |
+| Factory | spike | `/factory spike <name> --goal <str> [--target-dir <path>]` | Rapid unconstrained exploratory prototyping in isolated scratchpad before formalization. |
+| Doc | doc | `/doc <type> <subject> [--source <path>] [--output <path>] [--fast-path]` | Generates `prd`, `tz` (Technical Specification), `adr`, or `task` documentation. |
 | Doc | brainstorm | `/doc brainstorm <topic> [--source <path>] [--output <path>]` | Runs multi-perspective ideation, attack on assumptions, and trade-off matrix compilation. |
 | Doc | review | `/doc review <target_path> [--mode fidelity\|executability\|all] [--fix]` | Runs targeted verification or audit on formal documentation and specifications. |
 
-`--profile <core|full>` (init) and `--mode <fidelity|executability|all>` / `--fix` (review) name their enum values in the source with no stated behavioral definition beyond the enum labels themselves. [grounded: sources/factory_conductor_skill_spec_prompt.md:L118,L124] Do not fabricate behavioral detail beyond the labels; see SKILL.md Open Questions.
+`--profile <core|full>` (init) and `--mode <fidelity|executability|all>` / `--fix` (review) name their enum values in the source with no stated behavioral definition beyond the enum labels themselves. [grounded: sources/factory_conductor_skill_spec_prompt.md:L118,L124]
+
+### Fast-Path Pipeline Pattern (`--fast-path`)
+
+When `--fast-path` is passed for bounded, tactical changes:
+- Stages 1-3 (Sanitize & Ground, Model & Scope, Specify & Contract) are bypassed and stamped as `status: "SKIPPED"` in `stage_trace`.
+- Execution dispatches directly to Stage 4: Synthesize & Assemble (`archetype:synthesizer`).
+- Stage 5: Adversarial Audit (`archetype:critic`) is MANDATORY and NEVER skipped.
+- Stage 6: Compile & Persist executes upon Stage 5 `verdict:PASS`.
+
+### Stage 4 Micro-Subagent Delegation
+
+During Stage 4, the synthesizer role (`workflow-designer`) may spawn transient on-the-fly micro-subagents (`worker:search`, `worker:draft`, `worker:linter-fixer`) within its active turn. Micro-workers return structured text chunks to the synthesizer, which verifies and consolidates them before emitting the single Stage 4 handoff pointer to `agent-memory`.
 
 ## Circuit Breaker and Retry Protocol
 

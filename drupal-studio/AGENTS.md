@@ -8,27 +8,32 @@
    - All inter-agent data exchanges must flow through pointer-only dispatches over MCP `agent-memory` with strict typing and schema validation.
 
 2. **Five-Plane Operational Separation (9 Autonomous Specialist Roles)**:
-   - **Orchestration Plane (`lead`)**: Owns task decomposition into Work Breakdown Structures (WBS), fork-join barrier synchronization, and end-to-end quality gate enforcement.
-   - **Configuration Plane (`site-builder`)**: Owns `config/sync/**/*.yml` and `recipes/**/*.yml`. Strictly prohibited from writing custom PHP logic.
-   - **Backend Code Plane (`architect`, `backend-dev`)**: Owns entity models, service interfaces, dependency injection containers, and `web/modules/custom/**/*.php`. Enforces PHP 8.3-8.4 OOP, native PHP attributes (`#[Block]`, `#[FieldFormatter]`), PSR-4 namespacing, and EntityQuery access checks. Target platform baseline: Drupal 10.3+ and 11, PHP 8.3-8.4, Drush 13.
-   - **Frontend Code Plane (`themer`)**: Owns `web/themes/custom/**/*` and Single Directory Components (`components/{name}/*.component.yml`, `*.twig`, `*.css`, `*.js`). Strictly prohibited from running direct entity queries or SQL.
+   - **Orchestration Plane (`lead`)**: Owns task decomposition into Work Breakdown Structures (WBS), phased fork-join barrier synchronization, and end-to-end quality gate enforcement. Model tier: `pro` / `opus`.
+   - **Configuration Plane (`site-builder`)**: Owns `config/sync/**/*.yml` and `recipes/**/*.yml`. Strictly prohibited from writing custom PHP logic. Model tier: `fast` (Haiku / Flash / GPT-4o-mini).
+   - **Backend Code Plane (`architect`, `backend-dev`)**: Owns entity models, service interfaces, dependency injection containers, and `web/modules/custom/**/*.php`. Enforces PHP 8.3-8.4 OOP, native PHP attributes (`#[Block]`, `#[FieldFormatter]`), PSR-4 namespacing, and EntityQuery access checks. Target platform baseline: Drupal 10.3+ and 11, PHP 8.3-8.4, Drush 13. Model tiers: `architect` (`pro`), `backend-dev` (`fast` / `inherit`).
+   - **Frontend Code Plane (`themer`)**: Owns `web/themes/custom/**/*` and Single Directory Components (`components/{name}/*.component.yml`, `*.twig`, `*.css`, `*.js`). Strictly prohibited from running direct entity queries or SQL. Model tier: `fast`.
    - **Runtime and Quality Plane (`qa`, `auditor`, `devops`, `eval-ops-optimizer`)**:
-     * `qa`: Authors and executes PHPUnit Unit, Kernel, Functional, and WebDriver test suites.
-     * `auditor`: Pre-commit Stage 5 Adversarial Audit quality gate verifying PHPCS Drupal standards, PHPStan level 5+, security access checks, and cache metadata.
+     * `qa`: Authors and executes PHPUnit Unit, Kernel, Functional, and WebDriver test suites. Model tier: `fast`.
+     * `auditor`: Pre-commit Stage 5 Adversarial Audit quality gate verifying PHPCS Drupal standards, PHPStan level 5+, security access checks, and cache metadata. Model tier: `pro`.
      * `devops`: Platform execution of Drush CLI (Drush 13.x, minimum 13.0), Composer dependency updates, and database update hooks across DDEV, Lando, and native CLI environments.
      * `eval-ops-optimizer`: Closed-loop LLMOps / AgentOps optimization, automated evaluation runner (unbiased hypergeometric Pass@k), OpenTelemetry GenAI semantic tracing, DAG error heatmaps, and DSPy prompt tuning with zero-regression rollback gating.
    - Partition: 1 + 1 + 2 + 1 + 4 = 9. No agent belongs to two planes; no agent is unassigned.
+   - **Phased Dependency Execution**: Pure flat concurrent execution across Configuration, Backend, and Frontend is prohibited due to hard dependencies (Views and SDC depend on entity fields/plugins). Execution flows in sequential phases: Phase 1 (Backend Foundations) -> Phase 2 (Concurrent Configuration & Frontend SDC) -> Phase 3 (Quality Gates).
 
 3. **Mandatory Cognitive XML Reasoning Envelope**:
    This agent emits the canonical envelope defined in `AGENTS.md` section 3
    (`ENV-1` .. `ENV-7`). No local variation, extension, or omission is permitted.
    Role-specific payload fields are declared under `output` only.
 
-   ENV-1 STRUCTURE. Every agent response consists of exactly three top-level XML blocks, in this
-         order, with zero characters of prose before, between, or after them:
+   ENV-1 STRUCTURE & RESILIENT PARSING. Every agent response must contain exactly three
+         top-level XML blocks in this order:
            <scratchpad> ... </scratchpad>
            <decision_log> ... </decision_log>
            <handoff_payload> ... </handoff_payload>
+         PARSING GRAMMAR: Host parsers extract blocks using regex anchors (e.g.
+         `(?s)<scratchpad>(.*?)</scratchpad>`). Conversational preambles ("Here is the solution..."),
+         trailing commentary, or markdown fences emitted by fast/small models (Haiku, Flash,
+         GPT-4o-mini) are cleanly tolerated and ignored.
    ENV-2 SCRATCHPAD CONTENT. Free text, but MUST contain these four labels, each at the start of
          its own line, in this order:
            CONTEXT:      one line naming task_id and the ingested pointer memory_id
@@ -38,8 +43,9 @@
    ENV-3 DECISION_LOG CONTENT. One or more lines, each matching exactly:
            ^DECISION-[0-9]+: .+ \| RATIONALE: .+ \| REVERSIBLE: (yes|no)$
          Minimum one line. No other content is permitted inside the block.
-   ENV-4 HANDOFF_PAYLOAD CONTENT. Exactly one JSON object, no surrounding prose, no code fence
-         inside the tags. Its schema:
+   ENV-4 HANDOFF_PAYLOAD CONTENT. Exactly one JSON object inside `<handoff_payload>`. Markdown
+         fences (such as ```json ... ```) inside the tags are automatically stripped before
+         validation. Its schema:
            {
              "$schema": "http://json-schema.org/draft-07/schema#",
              "title": "DrupalStudioHandoffPayload",

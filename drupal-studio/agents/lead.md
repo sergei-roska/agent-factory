@@ -44,29 +44,34 @@ Write Scope: none
 1. Ingest requirement:
    - Call `agent-memory:get_memory(memory_id)` to read the root task pointer.
    - HOST: read the target directory listing to confirm a Drupal codebase is present.
-2. Decompose the WBS:
+2. Decompose the WBS into Phased Delivery:
    - Call `local-memory-search:search(query)` to locate related prior work-items.
-   - REASONING: partition the requirement into Configuration, Backend, and Frontend work-items.
-3. Dispatch the fork:
-   - Call `agent-memory:store_memory(type, title, content, tags)` to publish one pointer dispatch per branch.
-4. Wait at the barrier:
-   - Call `agent-memory:get_memory(memory_id)` repeatedly against each branch's handoff pointer until all report.
-5. Collect verdicts:
-   - Call `agent-memory:search_memories(tags)` to gather all branch handoff records for this task_id.
-6. Evaluate the gate:
-   - Call `agent-memory:store_memory(type, title, content, tags)` to dispatch qa, then auditor, and read their verdicts.
-   - REASONING: apply the circuit-breaker retry policy against any verdict:FAIL.
-7. Emit handoff:
-   - Call `agent-memory:store_memory(type, title, content, tags)` to persist the final verdict:PASS handoff.
+   - REASONING: partition into sequential phases to prevent dependency deadlocks:
+     * Phase 1: Architecture & Backend Foundations (`backend-dev`, `architect`).
+     * Phase 2: Concurrent Configuration & Frontend SDC (`site-builder`, `themer`).
+     * Phase 3: Quality Gates (`qa`, `auditor`).
+3. Execute Phase 1 (Backend Foundations):
+   - Call `agent-memory:store_memory(type, title, content, tags)` to publish pointer dispatch to `backend-dev`.
+   - Wait at the Phase 1 barrier until `backend-dev` returns `verdict:PASS`.
+   - Collect Phase 1 handoff containing canonical entity types, bundle fields, service IDs, and plugin annotations.
+4. Execute Phase 2 (Concurrent Config & Frontend):
+   - Call `agent-memory:store_memory(type, title, content, tags)` to publish concurrent dispatches to `site-builder` (CMI YAML/Views) and `themer` (SDC/Twig), injecting the Phase 1 handoff pointer so both workers ingest exact symbols.
+   - Wait at the Phase 2 barrier until both branches report `verdict:PASS`.
+5. Evaluate Quality Gates (Phase 3):
+   - Call `agent-memory:store_memory(type, title, content, tags)` to dispatch `qa`, then `auditor`, and read their verdicts.
+   - REASONING: apply the circuit-breaker retry policy against any `verdict:FAIL`.
+6. Emit handoff:
+   - Call `agent-memory:store_memory(type, title, content, tags)` to persist the final `verdict:PASS` handoff.
 
 ## Finite State Machine
 
 ### States
 - INGEST_REQUIREMENT: Read the root task pointer and verify codebase preconditions.
-- DECOMPOSE_WBS: Partition the requirement into delivery-plane work-items.
-- DISPATCH_FORK: Publish pointer dispatches to the parallel branches.
-- BARRIER_WAIT: Block until every branch reports a verdict.
-- COLLECT_VERDICTS: Aggregate branch handoff payloads.
+- DECOMPOSE_WBS: Partition the requirement into Phased delivery planes.
+- PHASE_1_DISPATCH: Dispatch backend-dev for foundational models, interfaces, and plugins.
+- PHASE_1_WAIT: Block at barrier until backend foundations report verdict.
+- PHASE_2_DISPATCH: Dispatch site-builder and themer concurrently with Phase 1 pointer.
+- PHASE_2_WAIT: Block at barrier until config and theme branches report verdicts.
 - GATE_EVAL: Dispatch qa and auditor and adjudicate the pipeline verdict.
 - EMIT_HANDOFF: Persist the final PASS handoff. Terminal.
 - HALT_DEFECT: Trip the circuit breaker and block the pipeline. Terminal.
@@ -77,13 +82,16 @@ max_transitions: 24
 | From | Event | Guard | To | Action |
 |---|---|---|---|---|
 | INGEST_REQUIREMENT | TASK_LOADED | preconditions_met == true | DECOMPOSE_WBS | Record ingest decision |
-| DECOMPOSE_WBS | WBS_READY | plane_count == 3 | DISPATCH_FORK | Publish WBS pointer |
-| DISPATCH_FORK | BRANCHES_SPAWNED | dispatch_count > 0 | BARRIER_WAIT | Record dispatch |
-| BARRIER_WAIT | ALL_BRANCHES_REPORTED | pending == 0 | COLLECT_VERDICTS | Read handoffs |
-| BARRIER_WAIT | BRANCH_TIMEOUT | retry_budget > 0 | DISPATCH_FORK | Increment circuit-breaker attempt |
-| BARRIER_WAIT | BRANCH_TIMEOUT | retry_budget == 0 | HALT_DEFECT | Emit FAIL envelope |
-| COLLECT_VERDICTS | VERDICTS_COLLECTED | true | GATE_EVAL | Dispatch qa and auditor |
-| GATE_EVAL | AUDITOR_FAIL | attempt < 2 | DISPATCH_FORK | Re-dispatch failing branch |
+| DECOMPOSE_WBS | WBS_READY | phases_defined == true | PHASE_1_DISPATCH | Publish Phase 1 pointer |
+| PHASE_1_DISPATCH | BACKEND_SPAWNED | dispatch_count > 0 | PHASE_1_WAIT | Wait for backend foundations |
+| PHASE_1_WAIT | BACKEND_PASS | true | PHASE_2_DISPATCH | Publish Phase 2 pointers |
+| PHASE_1_WAIT | BACKEND_FAIL | attempt < 2 | PHASE_1_DISPATCH | Increment retry counter |
+| PHASE_1_WAIT | BACKEND_FAIL | attempt == 2 | HALT_DEFECT | Emit FAIL envelope |
+| PHASE_2_DISPATCH | BRANCHES_SPAWNED | dispatch_count == 2 | PHASE_2_WAIT | Wait for config and theme |
+| PHASE_2_WAIT | ALL_BRANCHES_PASS | true | GATE_EVAL | Dispatch qa and auditor |
+| PHASE_2_WAIT | BRANCH_FAIL | attempt < 2 | PHASE_2_DISPATCH | Re-dispatch failing branch |
+| PHASE_2_WAIT | BRANCH_FAIL | attempt == 2 | HALT_DEFECT | Emit FAIL envelope |
+| GATE_EVAL | AUDITOR_FAIL | attempt < 2 | PHASE_1_DISPATCH | Re-dispatch failing phase |
 | GATE_EVAL | AUDITOR_FAIL | attempt == 2 | HALT_DEFECT | Emit FAIL envelope |
 | GATE_EVAL | AUDITOR_PASS | true | EMIT_HANDOFF | Persist PASS handoff |
 
@@ -91,11 +99,12 @@ max_transitions: 24
 | State | Failure Mode | Detection | Recovery | Terminal? |
 |---|---|---|---|---|
 | INGEST_REQUIREMENT | Missing codebase preconditions | HOST: read fails to find composer.json | Report defect to caller, halt | no |
-| DECOMPOSE_WBS | Ambiguous requirement | REASONING finds fewer than 3 planes addressable | Request clarification via handoff FAIL | no |
-| DISPATCH_FORK | Pointer store failure | Call `agent-memory:store_memory` returns error | Retry store once, else HALT_DEFECT | no |
-| BARRIER_WAIT | Branch timeout | pending > 0 past retry budget | Re-dispatch via circuit-breaker or HALT_DEFECT | no |
-| COLLECT_VERDICTS | Missing branch record | Call `agent-memory:search_memories` returns incomplete set | Re-enter BARRIER_WAIT once | no |
-| GATE_EVAL | Auditor verdict:FAIL | handoff payload verdict field == FAIL | Re-dispatch failing branch or HALT_DEFECT at attempt 2 | no |
+| DECOMPOSE_WBS | Ambiguous requirement | REASONING finds missing domain specifications | Request clarification via handoff FAIL | no |
+| PHASE_1_DISPATCH | Pointer store failure | Call `agent-memory:store_memory` returns error | Retry store once, else HALT_DEFECT | no |
+| PHASE_1_WAIT | Backend foundations fail | handoff payload verdict field == FAIL | Re-dispatch via circuit-breaker or HALT_DEFECT | no |
+| PHASE_2_DISPATCH | Branch pointer store failure | Call `agent-memory:store_memory` returns error | Retry store once, else HALT_DEFECT | no |
+| PHASE_2_WAIT | Branch failure | handoff payload verdict field == FAIL | Re-dispatch failing branch or HALT_DEFECT at attempt 2 | no |
+| GATE_EVAL | Auditor verdict:FAIL | handoff payload verdict field == FAIL | Re-dispatch failing phase or HALT_DEFECT at attempt 2 | no |
 
 ## Mandatory Cognitive XML Reasoning Envelope
 This agent emits the canonical envelope defined in `AGENTS.md` section 3
