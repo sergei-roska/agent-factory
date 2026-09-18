@@ -34,18 +34,14 @@
          `(?s)<scratchpad>(.*?)</scratchpad>`). Conversational preambles ("Here is the solution..."),
          trailing commentary, or markdown fences emitted by fast/small models (Haiku, Flash,
          GPT-4o-mini) are cleanly tolerated and ignored.
-   ENV-2 SCRATCHPAD CONTENT. Free text, but MUST contain these four labels, each at the start of
-         its own line, in this order:
-           CONTEXT:      one line naming task_id and the ingested pointer memory_id
-           INPUTS:       one line per file or memory record actually read
-           OPTIONS:      one line per option considered (minimum 1)
-           PREFLIGHT:    one line per precondition checked, each ending in ` -> PASS` or ` -> FAIL`
-   ENV-3 DECISION_LOG CONTENT. One or more lines, each matching exactly:
-           ^DECISION-[0-9]+: .+ \| RATIONALE: .+ \| REVERSIBLE: (yes|no)$
-         Minimum one line. No other content is permitted inside the block.
-   ENV-4 HANDOFF_PAYLOAD CONTENT. Exactly one JSON object inside `<handoff_payload>`. Markdown
-         fences (such as ```json ... ```) inside the tags are automatically stripped before
-         validation. Its schema:
+   ENV-2 SCRATCHPAD CONTENT. Open for natural Chain-of-Thought and native reasoning. Use this
+         space freely to explore the problem space, enumerate options, trace dependencies, and plan
+         execution steps without rigid structural or prefix constraints.
+   ENV-3 DECISION_LOG CONTENT. A natural language bulleted list summarizing the key architectural,
+         design, and implementation decisions made during this turn, along with their rationale.
+   ENV-4 HANDOFF_PAYLOAD CONTENT. Exactly one JSON object inside `<handoff_payload>`. This is the
+         sole rigid contract boundary. Markdown fences (such as ```json ... ```) inside the tags
+         are automatically stripped before validation. Its schema:
            {
              "$schema": "http://json-schema.org/draft-07/schema#",
              "title": "DrupalStudioHandoffPayload",

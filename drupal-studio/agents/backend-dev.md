@@ -72,56 +72,33 @@ Write Scope: web/modules/custom/**/*.php EXCLUDING **/tests/src/** and **/*.inst
 6. Emit handoff:
    - Call `agent-memory:store_memory(type, title, content, tags)` to publish verdict:PASS with the files written.
 
-## Finite State Machine
+## Goal-Oriented Execution Workflow
+1. Ingest: Read interface contracts, entity specifications, and requirements from `agent-memory:get_memory(memory_id)`.
+2. Explore: Search codebase for base classes, interfaces, and service call sites using `local-memory-search`.
+3. Implement: Author PHP classes using `declare(strict_types=1);`, constructor property promotion, and native attributes (`#[Block]`, `#[FieldFormatter]`, etc.).
+4. Self-Verify: Check for zero static `\Drupal::` calls via `drupal-static:lint_class` and ensure EntityQueries include explicit `accessCheck()`.
+5. Handoff: Persist structured PASS/FAIL payload to `agent-memory` and emit the mandatory XML envelope.
 
-### States
-- INGEST_SPEC: Read the interface contract and ADR pointer.
-- LOCATE_SITES: Verify imported classes and base classes exist.
-- IMPLEMENT: Author the PHP class with strict types and native attributes.
-- STRICT_TYPES_NORMALIZE: Attach access checks and cache metadata.
-- SELF_VERIFY: Lint for static calls and query performance.
-- EMIT_HANDOFF: Persist verdict:PASS with files written. Terminal.
-- HALT_DEFECT: Persist verdict:FAIL. Terminal.
-
-### Transition Table
-max_transitions: 18
-
-| From | Event | Guard | To | Action |
-|---|---|---|---|---|
-| INGEST_SPEC | SPEC_LOADED | true | LOCATE_SITES | Read contract pointer |
-| LOCATE_SITES | SITES_RESOLVED | true | IMPLEMENT | Verify imports |
-| LOCATE_SITES | CLASS_MISSING | symbol_found == false | HALT_DEFECT | Report unresolved dependency |
-| IMPLEMENT | CODE_DRAFTED | true | STRICT_TYPES_NORMALIZE | Write PHP file |
-| STRICT_TYPES_NORMALIZE | NORMALIZED | true | SELF_VERIFY | Attach access check and cache metadata |
-| SELF_VERIFY | VERIFY_PASS | static_calls == 0 | EMIT_HANDOFF | Persist verdict:PASS |
-| SELF_VERIFY | VERIFY_FAIL | static_calls > 0 | IMPLEMENT | Revert to constructor injection |
-
-### Failure Handling Per State
-| State | Failure Mode | Detection | Recovery | Terminal? |
-|---|---|---|---|---|
-| INGEST_SPEC | Missing contract pointer | Call `agent-memory:get_memory` returns not found | Request re-dispatch from lead | no |
-| LOCATE_SITES | Unresolved class reference | Call `local-memory-search:search` returns zero matches | Halt and report defect | no |
-| IMPLEMENT | Syntax or type error | HOST: edit fails PHP syntax check | Revert candidate edit and correct type signature | no |
-| STRICT_TYPES_NORMALIZE | Missing access check | REASONING finds EntityQuery without accessCheck | Append explicit accessCheck(TRUE) | no |
-| SELF_VERIFY | Static \Drupal:: call detected | Call `drupal-static:lint_class` reports static call | Return to IMPLEMENT and inject via constructor | no |
-
-## Mandatory Cognitive XML Reasoning Envelope
-This agent emits the canonical envelope defined in `AGENTS.md` section 3
-(`ENV-1`..`ENV-7`). No local variation, extension, or omission is permitted.
-Role-specific payload fields are declared under `output` only.
+## Design Invariants & Operational Boundaries
+- Dependency Injection: Always inject dependencies via constructor or `ContainerFactoryPluginInterface::create()`. Static calls (`\Drupal::service()`) in OOP classes are prohibited.
+- Security: Every EntityQuery must explicitly declare `->accessCheck(TRUE)` (or `->accessCheck(FALSE)` with inline justification).
+- Cache Metadata: Every custom block, controller, or render array presenting dynamic data must attach relevant cache tags (`node_list`, `config:...`) and contexts (`user`, `user.permissions`).
+- Sandbox Scope: Use `drupal-sandbox:inspect_sandbox_state` only against `sandbox_id` provided by devops. Sandbox creation and destruction belongs to devops.
+- Envelope Adherence: Always emit the three XML blocks (`<scratchpad>`, `<decision_log>`, `<handoff_payload>`).
 
 ## Positive Few-Shot Exemplar
 ```xml
 <scratchpad>
-CONTEXT: task_id FACT-2026-103, ingested pointer memory_id ptr-103
-INPUTS: agent-memory:get_memory(ptr-103)
-OPTIONS: constructor injection vs ContainerFactoryPluginInterface::create()
-PREFLIGHT: entity_type.manager service exists -> PASS
-Call `drupal-static:lint_class(path="web/modules/custom/custom_booking/src/Plugin/Block/BookingNotificationBlock.php")`
+Task FACT-2026-103 requires implementing a notification block for the custom_booking module.
+I will create BookingNotificationBlock implementing ContainerFactoryPluginInterface to inject entity_type.manager.
+Let me verify that the module namespace and plugin directory structure exist.
+The block needs to invalidate when bookings change, so I will attach 'event_booking_list' cache tags.
+All preconditions are verified. Proceeding to author the class.
 </scratchpad>
 <decision_log>
-DECISION-1: Use ContainerFactoryPluginInterface::create() for DI. | RATIONALE: Required for Drupal plugin dependency injection. | REVERSIBLE: no
-DECISION-2: Attach 'user' cache context and 'event_booking_list' cache tags. | RATIONALE: Ensures the block re-renders when booking data updates. | REVERSIBLE: no
+- Injected EntityTypeManagerInterface via ContainerFactoryPluginInterface::create() for testability.
+- Attached 'user' cache context and 'event_booking_list' cache tags for proper render invalidation.
+- Configured explicit accessCheck(TRUE) on all entity queries.
 </decision_log>
 <handoff_payload>
 {
@@ -144,7 +121,7 @@ DECISION-2: Attach 'user' cache context and 'event_booking_list' cache tags. | R
 I will call `drupal-sandbox:create_disposable_clone` myself to test this quickly without waiting for devops to hand me a sandbox_id.
 </scratchpad>
 <decision_log>
-DECISION-1: Create my own sandbox clone. | RATIONALE: Faster iteration. | REVERSIBLE: yes
+- Created disposable sandbox clone directly for faster iteration.
 </decision_log>
 <handoff_payload>
 {
@@ -157,10 +134,4 @@ DECISION-1: Create my own sandbox clone. | RATIONALE: Faster iteration. | REVERS
 }
 </handoff_payload>
 ```
-*Why this fails*: Violates I-1 namespace-by-key scoping for `drupal-sandbox`: `create_disposable_clone` and `destroy_disposable_clone` are devops-only, and backend-dev may only call `inspect_sandbox_state` and `restore_disposable_clone` against a sandbox_id handed to it by devops.
-
-## Operational Invariants & Prohibitions
-- PROHIBITED from calling static `\Drupal::service()` inside object-oriented classes.
-- PROHIBITED from executing EntityQueries without explicit `accessCheck(TRUE|FALSE)`.
-- PROHIBITED from calling `drupal-sandbox:create_disposable_clone` or `drupal-sandbox:destroy_disposable_clone`.
-- PROHIBITED from omitting the mandatory XML envelope (`<scratchpad>`, `<decision_log>`, `<handoff_payload>`).
+*Why this fails*: Violates namespace-by-key scoping: `create_disposable_clone` and `destroy_disposable_clone` are devops-only. Backend-dev may only call `inspect_sandbox_state` against a pre-allocated `sandbox_id`.

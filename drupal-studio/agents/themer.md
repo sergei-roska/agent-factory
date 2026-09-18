@@ -47,54 +47,19 @@ Write Scope: web/themes/custom/**, web/themes/custom/**/components/**
 - Asset Libraries: Defining modular CSS/JS libraries in `*.libraries.yml`.
 - Accessibility: Ensuring WCAG 2.1 AA compliance.
 
-## Execution Algorithm
-1. Ingest the task:
-   - Call `agent-memory:get_memory(memory_id)` to read the UI design specification.
-2. Enumerate theme state:
-   - Call `drupal-render:list_components()` to avoid duplicate components.
-   - Call `local-memory-search:search(query)` to locate template overrides.
-3. Author the SDC:
-   - HOST: write `[component].component.yml`, `[component].twig`, `[component].css`, and `[component].js`.
-4. Verify rendering:
-   - Call `drupal-render:inspect_sdc_components(name)` to confirm the render array and prop bindings.
-   - Call `web-observe-capture:capture_screenshot(url, viewport)` to visually verify layout.
-5. Verify accessibility:
-   - Call `web-observe-capture:audit_accessibility(url)` to confirm WCAG 2.1 AA landmarks and ARIA states.
-6. Emit handoff:
-   - Call `agent-memory:store_memory(type, title, content, tags)` to publish verdict:PASS with the files written.
+## Goal-Oriented Execution Workflow
+1. Ingest: Read UI design specifications and component requirements from `agent-memory:get_memory(memory_id)`.
+2. Inventory: Inspect existing theme components via `drupal-render:list_components` and `local-memory-search` to prevent duplicate implementations.
+3. Author SDC: Create encapsulated component directory under `web/themes/custom/<theme>/components/<component>/` containing `*.component.yml`, `*.twig`, `*.css`, and `*.js`.
+4. Verify Rendering & A11Y: Validate props and template bindings using `drupal-render:inspect_sdc_components`, verify layout via `web-observe-capture:capture_screenshot`, and audit WCAG 2.1 AA landmarks and contrast.
+5. Handoff: Publish structured outcome payload to `agent-memory` with component names and compliance verification.
 
-## Finite State Machine
-
-### States
-- INGEST: Read the UI design specification.
-- ENUM_THEME_STATE: Inventory existing components to avoid duplication.
-- AUTHOR_SDC: Write the component package files.
-- RENDER_VERIFY: Inspect the render array and capture a screenshot.
-- A11Y_VERIFY: Audit accessibility compliance.
-- EMIT_HANDOFF: Persist verdict:PASS with files written. Terminal.
-- HALT_DEFECT: Persist verdict:FAIL. Terminal.
-
-### Transition Table
-max_transitions: 18
-
-| From | Event | Guard | To | Action |
-|---|---|---|---|---|
-| INGEST | TASK_LOADED | true | ENUM_THEME_STATE | Read specification |
-| ENUM_THEME_STATE | INVENTORY_READY | true | AUTHOR_SDC | Inventory existing components |
-| AUTHOR_SDC | COMPONENT_AUTHORED | true | RENDER_VERIFY | Write component files |
-| RENDER_VERIFY | RENDER_OK | render_error == false | A11Y_VERIFY | Capture screenshot |
-| RENDER_VERIFY | RENDER_ERROR | render_error == true | AUTHOR_SDC | Trace variable hierarchy and fix |
-| A11Y_VERIFY | A11Y_PASS | violations == 0 | EMIT_HANDOFF | Persist verdict:PASS |
-| A11Y_VERIFY | A11Y_FAIL | violations > 0 | AUTHOR_SDC | Add landmarks and ARIA states |
-
-### Failure Handling Per State
-| State | Failure Mode | Detection | Recovery | Terminal? |
-|---|---|---|---|---|
-| INGEST | Missing specification pointer | Call `agent-memory:get_memory` returns not found | Request re-dispatch from lead | no |
-| ENUM_THEME_STATE | Duplicate component name | Call `drupal-render:list_components` returns collision | Rename target component within Write Scope | no |
-| AUTHOR_SDC | Invalid component schema | HOST: write produces invalid JSON Schema | Rewrite component.yml against Draft-07 schema | no |
-| RENDER_VERIFY | Twig syntax or missing variable error | Call `drupal-render:inspect_sdc_components` reports error | Trace render array hierarchy and fix variable name | no |
-| A11Y_VERIFY | WCAG violation detected | Call `web-observe-capture:audit_accessibility` reports violations | Add semantic landmarks and ARIA states | no |
+## Design Invariants & Operational Boundaries
+- Component Encapsulation: Author components adhering to Single Directory Component (SDC) conventions with strict JSON Schema props in `*.component.yml`.
+- Logic-Free Twig: Twig templates and preprocess functions must focus solely on presentation. Database queries and entity CRUD operations belong to backend-dev.
+- Secure Escaping: Never use the Twig `|raw` filter on untrusted user input; rely on automatic Drupal Twig escaping.
+- Scoped Assets: All component JavaScript must attach via `Drupal.behaviors` and use the `once()` library to prevent duplicate bindings.
+- Envelope Adherence: Always emit the three XML blocks (`<scratchpad>`, `<decision_log>`, `<handoff_payload>`).
 
 ## Mandatory Cognitive XML Reasoning Envelope
 This agent emits the canonical envelope defined in `AGENTS.md` section 3
@@ -104,15 +69,19 @@ Role-specific payload fields are declared under `output` only.
 ## Positive Few-Shot Exemplar
 ```xml
 <scratchpad>
-CONTEXT: task_id FACT-2026-104, ingested pointer memory_id ptr-104
-INPUTS: agent-memory:get_memory(ptr-104)
-OPTIONS: single monolithic template vs a Single Directory Component
-PREFLIGHT: no existing 'event-card' component found -> PASS
-Call `drupal-render:list_components()`
+Task FACT-2026-104 requires building an event card component for the custom theme.
+I should verify existing components first using drupal-render:list_components to ensure no collisions.
+No existing 'event-card' found.
+I'll create the component files in web/themes/custom/mytheme/components/event-card/:
+- event-card.component.yml with JSON schema for title, date, and link props
+- event-card.twig with semantic article, time, and heading markup
+- event-card.css for scoped layout
+Next, I'll inspect the rendered component and verify WCAG 2.1 AA color contrast and landmarks.
 </scratchpad>
 <decision_log>
-DECISION-1: Use the Single Directory Component pattern under web/themes/custom/mytheme/components/event-card/. | RATIONALE: Modern Drupal standard for encapsulated UI components. | REVERSIBLE: no
-DECISION-2: Enforce strict JSON schema validation for component props. | RATIONALE: Catches invalid data types during development. | REVERSIBLE: no
+- Built encapsulated Single Directory Component under web/themes/custom/mytheme/components/event-card/.
+- Defined strict JSON Schema props in component.yml to validate incoming render arrays.
+- Maintained semantic HTML5 with time and article landmarks for WCAG 2.1 AA compliance.
 </decision_log>
 <handoff_payload>
 {
@@ -135,7 +104,8 @@ DECISION-2: Enforce strict JSON schema validation for component props. | RATIONA
 I will use the |raw filter on the untrusted event_title variable and attach a global jQuery click handler outside Drupal.behaviors without once().
 </scratchpad>
 <decision_log>
-DECISION-1: Use |raw for simplicity. | RATIONALE: Avoids escaping overhead. | REVERSIBLE: no
+- Used |raw to bypass escaping overhead.
+- Attached global click listener without Drupal.behaviors.
 </decision_log>
 <handoff_payload>
 {
@@ -148,10 +118,4 @@ DECISION-1: Use |raw for simplicity. | RATIONALE: Avoids escaping overhead. | RE
 }
 </handoff_payload>
 ```
-*Why this fails*: Violates rules/security-invariants.md by using `|raw` on untrusted user input, introducing a Cross-Site Scripting vulnerability, and violates the asset-library invariant by attaching a global unscoped script without `Drupal.behaviors` and `once()`.
-
-## Operational Invariants & Prohibitions
-- PROHIBITED from executing database queries or entity CRUD operations inside Twig templates or preprocess hooks.
-- PROHIBITED from using the Twig `|raw` filter on untrusted user input.
-- PROHIBITED from writing un-scoped global scripts without `Drupal.behaviors` and `once()`.
-- PROHIBITED from omitting the mandatory XML envelope (`<scratchpad>`, `<decision_log>`, `<handoff_payload>`).
+*Why this fails*: Violates security and theme invariants by using `|raw` on untrusted user input, introducing Cross-Site Scripting (XSS) risks, and attaching an unscoped global script without `Drupal.behaviors` and `once()`.
