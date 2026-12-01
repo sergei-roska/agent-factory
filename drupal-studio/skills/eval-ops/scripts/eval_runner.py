@@ -96,7 +96,26 @@ class EvalRunner:
             with open(baseline_path, "r", encoding="utf-8") as f:
                 self.baseline_data = json.load(f)
 
-    def run_suite(self, mock_dispatch_fn=None) -> Dict[str, Any]:
+    def run_suite(
+        self,
+        mock_dispatch_fn=None,
+        self_check: bool = False,
+        replay_path: Optional[str] = None
+    ) -> Dict[str, Any]:
+        if not mock_dispatch_fn and not self_check and not replay_path:
+            raise RuntimeError("No executor configured. Specify --self-check or --replay.")
+
+        replay_map: Dict[str, str] = {}
+        if replay_path and os.path.exists(replay_path):
+            with open(replay_path, "r", encoding="utf-8") as rf:
+                raw_data = json.load(rf)
+                if isinstance(raw_data, dict):
+                    replay_map = raw_data
+                elif isinstance(raw_data, list):
+                    for item in raw_data:
+                        if isinstance(item, dict) and "case_id" in item and "output" in item:
+                            replay_map[item["case_id"]] = item["output"]
+
         with open(self.suite_path, "r", encoding="utf-8") as f:
             suite_def = json.load(f)
 
@@ -124,9 +143,13 @@ class EvalRunner:
                 start_t = time.time()
                 if mock_dispatch_fn:
                     output = mock_dispatch_fn(input_text, case)
-                else:
+                elif replay_path:
+                    output = replay_map.get(case_id, "")
+                elif self_check:
                     # Synthetic response simulation based on pattern requirements
                     output = " ".join(expected)
+                else:
+                    output = ""
                 duration_ms = (time.time() - start_t) * 1000.0
                 durations.append(duration_ms)
 
@@ -218,15 +241,21 @@ def main() -> None:
     parser.add_argument("--suite", required=True, help="Path to evals.json suite")
     parser.add_argument("--baseline", help="Path to evals_baseline.json")
     parser.add_argument("--trials", type=int, default=5, help="Number of trials per test case (default: 5)")
-    parser.add_argument("--output-dir", default="eval_reports", help="Directory for output summaries")
+    parser.add_argument("--output-dir", default=".agents/data/eval_reports", help="Directory for output summaries")
+    parser.add_argument("--self-check", action="store_true", help="Run with synthetic self-check simulation")
+    parser.add_argument("--replay", help="Path to recorded transcripts JSON file")
     args = parser.parse_args()
+
+    if not args.self_check and not args.replay:
+        sys.stderr.write("Error: no executor configured. Use --self-check for simulation or --replay to test transcripts.\n")
+        sys.exit(1)
 
     runner = EvalRunner(
         suite_path=args.suite,
         baseline_path=args.baseline,
         n_trials=args.trials
     )
-    summary = runner.run_suite()
+    summary = runner.run_suite(self_check=args.self_check, replay_path=args.replay)
 
     os.makedirs(args.output_dir, exist_ok=True)
     summary_path = os.path.join(args.output_dir, "summary.json")

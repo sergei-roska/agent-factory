@@ -1,4 +1,4 @@
-# 📇 Local Memory Indexer (Spec 08.1)
+#  Local Memory Indexer (Spec 08.1)
 
 The **write-only producer** half of the local agent-memory system. It discovers
 project files, AST/semantic-chunks them, enriches metadata, and embeds vectors
@@ -9,7 +9,7 @@ Indexing is **fire-and-forget**: `start_indexing` returns immediately with a
 `run_id`; poll `get_indexing_status` for progress. Runs are resumable across
 process restarts via a SQLite checkpoint queue.
 
-## ✨ Design Highlights
+##  Design Highlights
 
 - **Two-phase pipeline** - Phase 1 (*discovery*) scans files, fingerprints
   changes, and enqueues chunks in SQLite. Phase 2 (*embedding*) batches vectors
@@ -25,13 +25,13 @@ process restarts via a SQLite checkpoint queue.
 - **Graceful pause** - `pause_indexing` finishes the current embedding batch,
   checkpoints state, and allows resumption via `start_indexing`.
 
-## 🛡️ Security
+##  Security
 
 This server reads files under the requested `project_path` and writes index
 data to the local data root. It never executes project code. Only use it on
 projects you trust and only with absolute paths you control.
 
-## 🧰 Available Tools (6)
+##  Available Tools (6)
 
 | Tool | Purpose |
 |---|---|
@@ -109,7 +109,7 @@ Provide at least one of `run_id` or `project_path`.
 |---|---|---|
 | `project_path` | string | *(required)* Absolute project root whose index to delete. |
 
-## 🤖 Model Stack & Strategy
+##  Model Stack & Strategy
 
 - **Embedding Model**: `qwen/qwen3-embedding-8b` (4096 dimensions) via OpenRouter. API key loaded from `OPENROUTER_API_KEY` / `OPENAI_API_KEY` or `~/.config/agent-forge/openrouter.key`.
 - **Chunk Enrichment**: `meta-llama/llama-3.2-3b-instruct:free` via OpenRouter.
@@ -120,7 +120,7 @@ Provide at least one of `run_id` or `project_path`.
 > [!WARNING]
 > An OpenRouter API key is required. Without one, `start_indexing` fails with `EMBEDDING_BACKEND_UNAVAILABLE`.
 
-## 🚀 Installation & Configuration
+##  Installation & Configuration
 
 OpenRouter requires an API key. Save it in `~/.config/agent-forge/openrouter.key` (`chmod 600`) or set the `OPENROUTER_API_KEY` environment variable. The key file is shared with the search server.
 
@@ -135,7 +135,7 @@ start_indexing(project_path: "/abs/path/to/project")
   -> configure local-memory-search and query the index
 ```
 
-## 🔋 Environment Variables
+##  Environment Variables
 
 | Variable | Default | Description |
 |---|---|---|
@@ -184,7 +184,7 @@ $LOCAL_VECTOR_SEARCH_DATA_ROOT/<project-slug>/
    }
    ```
 
-## 🎬 Exploratory Demo Scenario
+##  Exploratory Demo Scenario
 
 Follow this step-by-step developer journey to explore how the server builds, monitors, pauses, resumes, validates, and cleans up local semantic indexes. You can execute these tools sequentially to experience the indexer's features in action.
 

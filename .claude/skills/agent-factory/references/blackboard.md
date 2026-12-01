@@ -6,6 +6,36 @@ Reference for `agent-factory` (`factory-conductor`). Loaded by SKILL.md at every
 
 All multi-agent communication occurs over MCP `agent-memory`. Subagent prompt context must never contain serialized file dumps; pass pointers instead.
 
+## Brainstorm Context Packet
+
+Before dispatching `B1` the conductor MUST store a complete brainstorm packet
+in the Blackboard. The pointer carries only its `memory_id`; specialists read
+the packet through `get_memory(memory_id)`.
+
+The packet MUST contain:
+
+```yaml
+run_type: brainstorm
+topic: ...
+brainstorm_method: inversion | constraint_injection | scamper | first_principles
+source_ref: absolute path or topic-only
+source_hash: sha256 or null
+source_memory_id: ...
+raw_user_delta: ...
+frozen_decisions: []
+current_candidates: []
+non_goals: []
+approved_sources: []
+candidate_schema_ref: references/brainstorming.md
+requested_output: candidates
+```
+
+When `source_ref` points to a file, the conductor MUST verify that the file is
+readable and store either its lossless content in the packet or a source
+excerpt sufficient for the current run plus the exact path and hash. The
+source is never silently replaced by a topic summary. `current_candidates`
+must include IDs and statuses so B1 cannot repeat or promote existing ideas.
+
 ## Pointer Dispatch Format
 
 ```json

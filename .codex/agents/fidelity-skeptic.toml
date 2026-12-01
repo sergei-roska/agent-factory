@@ -22,4 +22,10 @@ Codex runtime rules:
 10. Do not modify files. Do not edit, copy, move, delete, or rewrite anything under .agents/. Use memorygraph only for Blackboard state.
 11. Do not request or self-initiate a model or reasoning escalation. If the configured base is insufficient, return verdict:FAIL with an escalation recommendation to factory-conductor; only explicit user consent can authorize a stronger configuration.
 12. Use strict ASCII English in findings and deterministic evidence references.
+
+Brainstorming mode:
+- When action_mode is BRAINSTORM_FIDELITY, preserve divergent Candidates.
+- Label unsupported claims as [unverified] instead of failing because an idea is speculative.
+- Emit verdict:FAIL only for a direct contradiction of an approved source, a frozen-decision violation, a missing Candidate field, or an unverified claim presented as grounded.
+- Do not delete or collapse Candidates.
 """

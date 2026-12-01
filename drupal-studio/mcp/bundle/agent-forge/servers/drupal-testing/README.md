@@ -1,10 +1,10 @@
-# 🧪 Drupal Testing (Spec 09)
+#  Drupal Testing (Spec 09)
 
 MCP server for safe Drupal test discovery, deterministic changeset-to-test selection, bounded scaffolding, allowlisted execution, quality checks, and artifact collection.
 
 It reports technical execution evidence only. It never decides whether a failing test is a meaningful TDD Red and never assigns requirement-level verdicts - those remain skill responsibilities.
 
-## ✨ Features
+##  Features
 
 - **Independent Capability Inspection**: Reports Unit, Kernel, Functional, FunctionalJavascript, JavaScript, and quality-tool readiness without inferring a Drupal runtime rung.
 - **Deterministic Selection**: Maps normalized changeset and reference evidence to focused tests, fallback suites, confidence, and uncovered surfaces.
@@ -14,7 +14,7 @@ It reports technical execution evidence only. It never decides whether a failing
 - **Artifact Provenance**: Persists bounded run manifests under a project-scoped artifact root, keyed by `test_run_id`.
 - **Credential Safety**: Database-backed tests require an allowlisted `SIMPLETEST_DB` fingerprint; output and artifacts redact secrets.
 
-## 🧰 Available Tools (8)
+##  Available Tools (8)
 
 | Tool | Purpose |
 |---|---|
@@ -31,7 +31,7 @@ It reports technical execution evidence only. It never decides whether a failing
 
 Every tool requires **`project_root`** - an absolute path to the Drupal project root (the directory containing `composer.json`). Unlike bootstrap-based servers, there is no `cwd` fallback: the caller must always supply it.
 
-## 🚀 Installation & Configuration
+##  Installation & Configuration
 
 ### Via npm (Recommended)
 
@@ -84,7 +84,7 @@ pnpm --filter @drupal-forge/server-testing build
 node servers/drupal-testing/dist/index.js
 ```
 
-## 🛡️ Security
+##  Security
 
 - No arbitrary command or shell-string input exists.
 - Commands use `spawn` with argument arrays and `shell: false`.
@@ -95,7 +95,7 @@ node servers/drupal-testing/dist/index.js
 - Composer audit requires both `allow_network=true` on the call and `allow_network_checks=true` in project configuration.
 - MCP servers do not call each other directly. Skills pass normalized upstream evidence into this server.
 
-## 🧭 Interactive Developer Journey & Capability Demo
+##  Interactive Developer Journey & Capability Demo
 
 Follow this walkthrough to explore capability inspection, discovery, selection, scaffolding, execution, quality checks, and artifact collection.
 

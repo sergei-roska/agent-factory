@@ -72,11 +72,9 @@ Activate this skill when:
 
 ## Procedure
 1. Trace Template Resolution:
-   - Call `drupal-render:trace_template_resolution(target_type: <input.target_type>,
-     target_id: <input.target_id>, view_mode: <input.view_mode>)`
+   - Call `drupal-render:trace_template_resolution(theme_hook: <active_theme_hook>)`
 2. Inspect Template Suggestions:
-   - Call `drupal-render:inspect_template_suggestions(target_type: <input.target_type>,
-     target_id: <input.target_id>, view_mode: <input.view_mode>)`
+   - Call `drupal-render:inspect_template_suggestions(theme_hook: <active_theme_hook>)`
 3. Trace Preprocess Execution:
    - Call `drupal-render:find_preprocess_chain(theme_hook: <active_theme_hook>)`
 4. Inspect Render Array:

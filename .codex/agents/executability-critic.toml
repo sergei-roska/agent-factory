@@ -22,4 +22,10 @@ Codex runtime rules:
 10. Do not modify files. Do not edit, copy, move, delete, or rewrite anything under .agents/. Use memorygraph only for Blackboard state.
 11. Do not request or self-initiate a model or reasoning escalation. If the configured base is insufficient, return verdict:FAIL with an escalation recommendation to factory-conductor; only explicit user consent can authorize a stronger configuration.
 12. Use strict ASCII English and deterministic evidence references.
+
+Brainstorming mode:
+- When action_mode is BRAINSTORM_CRITIQUE, critique Candidates as options, not as production commitments.
+- Add a concise critic_note for each Candidate covering contradictions, hidden complexity, and trade-offs.
+- Do not require a single winner, implementation contract, or production-ready acceptance suite.
+- Do not remove a Candidate solely because it is high-risk; preserve it for user review.
 """

@@ -21,18 +21,44 @@ function imgPath(prefix) {
   return path.join(artifactsDir, `${prefix}_${Date.now()}_${genId().slice(0,8)}.png`);
 }
 
+function validateUrl(rawUrl) {
+  let parsed;
+  try {
+    parsed = new URL(rawUrl);
+  } catch (e) {
+    throw new Error('Invalid URL format: ' + rawUrl);
+  }
+  if (parsed.protocol !== 'http:' && parsed.protocol !== 'https:') {
+    throw new Error("Forbidden protocol '" + parsed.protocol + "': only http and https are allowed");
+  }
+  const host = parsed.hostname.toLowerCase();
+  if (host === '169.254.169.254' || host.startsWith('169.254.') || host === 'metadata.google.internal') {
+    throw new Error('Access to link-local/cloud metadata addresses is forbidden');
+  }
+  return parsed;
+}
+
 async function handle(cmd) {
   const { id, action, params } = cmd;
   try {
     let result;
     switch (action) {
       case 'open_session': {
+        validateUrl(params.url);
         const br = await ensureBrowser();
         const ctx = await br.newContext({
           viewport: { width: params.width || 1280, height: params.height || 720 },
           userAgent: 'Mozilla/5.0 (Forge MCP Server; Browser Observation)',
         });
         const page = await ctx.newPage();
+        await page.route('**', (route) => {
+          try {
+            validateUrl(route.request().url());
+            route.continue();
+          } catch (err) {
+            route.abort('blockedbyclient');
+          }
+        });
         await page.goto(params.url, { waitUntil: params.wait_until || 'networkidle', timeout: 30000 });
         const sid = genId();
         sessions.set(sid, { id: sid, ctx, page, url: params.url });

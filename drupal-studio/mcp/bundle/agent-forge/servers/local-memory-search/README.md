@@ -1,4 +1,4 @@
-# 🧠 Local Memory Search (Spec 08.2)
+#  Local Memory Search (Spec 08.2)
 
 The **read-only consumer** half of the local agent-memory system. It exposes the
 agent's primary retrieval interface - hybrid search, context packs, chunk
@@ -9,7 +9,7 @@ It runs in **strict read-only mode**: it never writes to LanceDB, never mutates
 the SQLite state DB, and never writes to the filesystem. This guarantees agent
 search latency is never impacted by background indexing writes.
 
-## ✨ Features
+##  Features
 
 - **Strict read-only enforcement** - LanceDB tables are wrapped in a Proxy that
   throws `READONLY_VIOLATION` on any mutating call; SQLite is opened
@@ -26,7 +26,7 @@ search latency is never impacted by background indexing writes.
 - **Agent-ready context packs** - token-budgeted excerpts with optional neighbor
   expansion and optional `qwen/qwen3-reranker-8b` cross-encoder re-ranking.
 
-## 🧰 Available Tools (15, read-only)
+##  Available Tools (15, read-only)
 
 | Tool | Purpose |
 |---|---|
@@ -147,7 +147,7 @@ The `filters` object is strictly validated. The supported keys (all optional) ar
   - `target_symbol` (string, required): End symbol name or qualified path.
   - `project_path` (string, optional)
 
-## 🤖 Model Stack & Strategy
+##  Model Stack & Strategy
 
 - **Query Embedding Model**: `qwen/qwen3-embedding-8b` (4096 dimensions) via OpenRouter by default. For legacy indexes, the encoder matches the index provenance or vector dimension (see below).
 - **Query-Time Re-ranking**: `qwen/qwen3-reranker-8b` via OpenRouter `/rerank`.
@@ -174,7 +174,7 @@ that row before encoding a query. There is **no fallback chain**:
 Every produced query vector is checked against the index's dimension; a mismatch
 fails the semantic leg instead of returning meaningless nearest neighbours.
 
-## 🚀 Installation & Configuration
+##  Installation & Configuration
 
 OpenRouter requires an API key. Save it in `~/.config/agent-forge/openrouter.key` (`chmod 600`) or set the `OPENROUTER_API_KEY` environment variable. The key file is shared with the indexer.
 
@@ -182,7 +182,7 @@ Re-ranking uses `qwen/qwen3-reranker-8b` via OpenRouter `/rerank`. Local Ollama 
 
 Index a project first via **`local-memory-indexer`**, then query here.
 
-## 🔋 Environment Variables
+##  Environment Variables
 
 | Variable | Default | Description |
 |---|---|---|
@@ -234,7 +234,7 @@ The frozen contract version is **1.0** (`server.manifest.json` ->
 `contract_frozen`). Tool names, required params, and the envelope shape must not
 change without a version bump.
 
-## 🎬 Exploratory Demo Scenario
+##  Exploratory Demo Scenario
 
 Follow this step-by-step developer journey to explore the retrieval, code-navigation, call-graph analysis, and system diagnostics features of the Local Memory Search server. This demo showcases how to discover patterns, inspect code structure, and assemble contextual bundles for LLMs.
 

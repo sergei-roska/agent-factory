@@ -1,24 +1,24 @@
 ---
 name: agent-factory
-description: "Master orchestration skill for factory-conductor: parses /factory (init|create|skill|prompt|review) and /doc (<type>|brainstorm|review) commands, classifies subagents into 6 cognitive archetypes, allocates model tier and reasoning depth, drives the universal 6-stage DAG pipeline over an A2A Blackboard protocol with a 2-retry circuit breaker, and compiles the final artifact only after a passing Adversarial Audit quality gate."
+description: "Master orchestration skill for factory-conductor: parses /factory (init|create|skill|prompt|review) and /doc (<type>|brainstorm|review) commands, classifies subagents into 7 cognitive archetypes, allocates model tier and reasoning depth, drives standard work through the universal 6-stage DAG and brainstorming through a dedicated divergence pipeline over an A2A Blackboard protocol, and compiles artifacts only after the route-specific quality gate passes."
 ---
 
 # Agent Factory (factory-conductor)
 
 Master orchestration skill for `factory-conductor`, the heuristic cognitive decision engine that coordinates a multi-agent workforce across agent synthesis, system audits, product architecture (PRD, Technical Specifications / TZ), prompt engineering, and structured brainstorming. [grounded: agent_factory_orchestrator_spec.md:L12] It does not rely on hardcoded agent names: it dynamically classifies any encountered subagent by archetype, allocates model tiers and reasoning depths, and synthesizes DAG execution pipelines. [grounded: agent_factory_orchestrator_spec.md:L6]
 
-Detail tables, algorithms, and worked examples referenced below live in `references/roles.md`, `references/archetypes.md`, `references/model_policy.md`, `references/pipelines.md`, and `references/blackboard.md`. This file owns only the master runbook: intent parsing, workspace resolution, the execution loop, and the pre-write quality gate.
+Detail tables, algorithms, and worked examples referenced below live in `references/roles.md`, `references/archetypes.md`, `references/model_policy.md`, `references/pipelines.md`, `references/blackboard.md`, and `references/brainstorming.md`. This file owns only the master runbook: intent parsing, workspace resolution, the execution loop, and the pre-write quality gate.
 
 ## Decisions (frozen)
 
 - All multi-agent communication occurs over MCP `agent-memory` as pointer dispatches; subagent prompt context never contains serialized file dumps. [grounded: agent_factory_orchestrator_spec.md:L144]
-- All command routes execute the full 6-stage universal pipeline (Stage 1 through Stage 6). [extrapolated: the source states the universal pattern applies to "every robust analytical or synthesis task" with no stated exception (L96-L97) and only `/factory create` is explicitly confirmed as full 6-stage (L121); no source line states this for the other routes, so this is an inference from the "every ... task" wording, not an enumerated fact - see Open questions] Whether any route is intended to run a narrower subset remains an open question (see Open questions).
+- Standard command routes execute the full 6-stage universal pipeline. The `brainstorm` command executes the dedicated divergence pipeline in `references/brainstorming.md`: frame, divergent ideation, fidelity labeling, feasibility critique, novelty and coverage gate, then compile. It does not dispatch `contract-specifier` or `workflow-designer` as default stages.
 - `--model pro|fast` (L83) is applied as an opaque override string that replaces the Model Selection Matrix tier lookup outright for every attempt of the invocation, rather than being mapped onto the four internal tier names `flash`/`pro`/`inherit`/`flash_lite` (L75-L80), since the source never reconciles the flag's two literals with the matrix's four tier names. [extrapolated: minimal non-inventive resolution; see `references/model_policy.md` and Open questions]
 - The explicit model and reasoning values in the selected role TOML are the immutable base configuration for that role. Retries preserve them exactly. Any increase in model tier or reasoning effort requires the user's explicit consent for the named task and stage; failure alone never authorizes escalation.
 - A stage whose configuration is explicitly approved at a stronger tier holds that approved configuration on later retries. No later automatic escalation is permitted.
 - Maximum retries per stage: 2, expressed as `attempt:0`, `attempt:1`, `attempt:2` (3 total dispatch attempts, 2 of which are retries). [grounded: agent_factory_orchestrator_spec.md:L134]
 - On the third failing attempt (`attempt:2` FAIL) of any stage, the circuit breaker trips: status is set to `BLOCKED`, the pipeline pauses, and the exact blocker is reported to the user gateway. [grounded: agent_factory_orchestrator_spec.md:L138]
-- Stage 5 (Adversarial Audit, `archetype:critic`) is the mandatory pre-write quality gate. It sits immediately before Compile & Persist in the pipeline order and Module 5 requires verification checklists before writing any file to disk. [grounded: agent_factory_orchestrator_spec.md:L111-L114,L177] Gating the write on `verdict:PASS` specifically composes this ordering fact with the verdict/retry mechanics (a stage only advances on `verdict:PASS`, per the circuit breaker protocol). [grounded: agent_factory_orchestrator_spec.md:L133-L138,L165]
+- Every route has a mandatory pre-write quality gate. Standard routes use Stage 5 Adversarial Audit. The `brainstorm` route uses B4 Novelty and Coverage Gate, which checks Candidate schema completeness, structural divergence, grounding labels, source references, and preservation of Open Questions before compile. No route may write on a failed gate.
 - Codex child agents may not inherit native subagent tools. When `factory-conductor` cannot invoke a child, it returns one `ROUTE_REQUIRED` directive to the root runtime. The root is a transport router only: it invokes the named specialist with the Blackboard pointer, waits for the handoff, and resumes the conductor with that pointer. The root never performs the specialist stage itself. [provider adapter]
 - Authored output for this skill and its references is strictly English, ASCII-only punctuation (straight quotes, hyphens, literal `...`), with no em-dashes, en-dashes, typographic quotes, or ellipsis glyphs; instructions are deterministic (no "analyze thoroughly"-style vague language); deliverables are complete production content with no TODOs. [grounded: agent_factory_orchestrator_spec.md:L184-L192]
 
@@ -60,6 +60,7 @@ Detail tables, algorithms, and worked examples referenced below live in `referen
     "output": { "type": "string", "minLength": 1 },
     "reqs": { "type": "string", "minLength": 1 },
     "topic": { "type": "string", "minLength": 1 },
+    "brainstorm_method": { "type": "string", "enum": ["inversion", "constraint_injection", "scamper", "first_principles"] },
     "model": { "type": "string", "enum": ["pro", "fast"] }
   },
   "allOf": [
@@ -74,7 +75,7 @@ Detail tables, algorithms, and worked examples referenced below live in `referen
 }
 ```
 
-Field grounding: `command`/`target_dir`/`profile` from `/agent init <target_dir> [--profile <core|full>]` [grounded: agent_factory_orchestrator_spec.md:L118-L119]; `name`/`source`/`target_dir` (create) from L120-L121; `name`/`target`/`source`/`target_dir` (skill) from L122-L123; `target_path`/`mode`/`fix` from L124-L125; `doc_type`/`subject`/`source`/`output` (doc) from L126-L127; `name`/`reqs`/`output` (prompt) from L128-L129; `topic`/`source`/`output` (brainstorm) from L130-L131; `model` enum from L83.
+Field grounding: `command`/`target_dir`/`profile` from `/agent init <target_dir> [--profile <core|full>]` [grounded: agent_factory_orchestrator_spec.md:L118-L119]; `name`/`source`/`target_dir` (create) from L120-L121; `name`/`target`/`source`/`target_dir` (skill) from L122-L123; `target_path`/`mode`/`fix` from L124-L125; `doc_type`/`subject`/`source`/`output` (doc) from L126-L127; `name`/`reqs`/`output` (prompt) from L128-L129; `topic`/`source`/`output` (brainstorm) from L130-L131; `brainstorm_method` is the controlled forcing-method extension defined in `references/brainstorming.md`; `model` enum from L83.
 
 ## Execution Algorithm
 
@@ -91,9 +92,10 @@ Field grounding: `command`/`target_dir`/`profile` from `/agent init <target_dir>
    2. Write a root Blackboard entry to `agent-memory` tagged `work-item`, `wi:<task_id>` (see `references/blackboard.md`). [grounded: agent_factory_orchestrator_spec.md:L159,L163]
    3. Set `stage_trace = []`.
 4. **Pipeline Assembly**
-   1. Select the ordered stage list for `command`: the universal 6-stage lifecycle (Sanitize & Ground -> Model & Scope -> Specify & Contract -> Synthesize & Assemble -> Adversarial Audit -> Compile & Persist), per the Decisions section's command-route coverage rule and `references/pipelines.md`. [grounded: agent_factory_orchestrator_spec.md:L96-L115]
+   1. IF `command == "brainstorm"`, build the lossless Brainstorm Context Packet and select `brainstorm_method` from the explicit input or the deterministic method rule in `references/brainstorming.md`. Set the ordered stages to `brainstorm_frame` -> `divergent_ideation` -> `brainstorm_fidelity` -> `brainstorm_critique` -> `brainstorm_quality_gate` -> `compile_persist`. Do not add convergence stages.
+   2. ELSE select the universal 6-stage lifecycle for standard routes: Sanitize & Ground -> Model & Scope -> Specify & Contract -> Synthesize & Assemble -> Adversarial Audit -> Compile & Persist. [grounded: agent_factory_orchestrator_spec.md:L96-L115]
 5. **Stage Execution Loop** (covers Stages 1-5; Stage 6 is Step 7)
-   For each stage `S` in the Step 4 list, in order:
+   For `brainstorm`, execute B0 `brainstorm_frame` locally before dispatching any specialist and append a PASS trace entry with `archetype: null`, `model_used: "n/a"`, and `pro_validated: false`. Execute B4 `brainstorm_quality_gate` locally after B3 and append its PASS or FAIL trace entry with the same conductor-owned fields. These stages validate and persist state but do not create pointer dispatches. Apply the bounded retry and defect logging rules to a failed B4 check without dispatching a substitute role. The dispatch loop below therefore covers only B1-B3 for brainstorm and Stages 1-5 for standard routes. For each dispatched stage `S` in order:
    1. Set `attempt = 0`.
    2. Classify the target subagent's archetype per `references/archetypes.md` and `references/roles.md`. Set `archetype` to the resulting primary archetype and `secondary_archetype` to the resulting secondary archetype if the classification heuristic assigned one, else `null`. [grounded: agent_factory_orchestrator_spec.md:L63] Then resolve the model and reasoning effort per `references/model_policy.md` (role TOML base configuration, explicit user override, and explicit-consent escalation policy), using `archetype` (the primary) only as a fallback tiering input. [extrapolated: see `references/archetypes.md`'s Deterministic Application Rule]
    3. Set `pro_validated = false`. IF the selected tier is `pro`: require the dispatched subagent to structure its response with `<scratchpad>`, `<decision_log>`, `<handoff_payload>` per `references/model_policy.md`. [grounded: agent_factory_orchestrator_spec.md:L85-L88]
@@ -105,8 +107,9 @@ Field grounding: `command`/`target_dir`/`profile` from `/agent init <target_dir>
       - IF `attempt < 2`: keep the exact model and reasoning effort used by the failed attempt. If a stronger configuration is proposed, pause and request explicit user consent before changing it. Without that consent, set `attempt = attempt + 1`, re-dispatch `S` with the defect pointer attached [grounded: agent_factory_orchestrator_spec.md:L137], and go to 5.2.
       - ELSE (this FAIL is at `attempt == 2`): set `status = "BLOCKED"`, set `blocker = {stage: S, attempts_exhausted: true, defect_trace_memory_id: <last logged id>}`, return the output object (Stop Condition 3). [grounded: agent_factory_orchestrator_spec.md:L138]
 6. **Quality Gate** [grounded: agent_factory_orchestrator_spec.md:L177]
-   1. Stage 5 (Adversarial Audit / DoD, `archetype:critic`), executed inside Step 5, is the pre-write quality-gate checklist: it runs immediately before Compile & Persist. [grounded: agent_factory_orchestrator_spec.md:L111-L114]
-   2. No file write is authorized unless the `stage_trace` entry for Stage 5 recorded `verdict:PASS`. The only way to reach Step 7 is via a PASS at every prior stage including Stage 5, since any FAIL path already returned at Stop Condition 3. Proceed to Step 7.
+   1. For `brainstorm`, `brainstorm_quality_gate` is B4 Novelty and Coverage Gate. It requires at least 3 new Candidate records with unique IDs, complete schema fields, at least two divergence axes, forcing-method labels, source references, grounding labels, and preserved Open Questions. It rejects paraphrases, unsupported certainty, and promotion into Decisions or committed scope.
+   2. For all other routes, Stage 5 Adversarial Audit remains the pre-write gate.
+   3. No file write is authorized unless the route-specific final gate recorded `verdict:PASS`. The only way to reach Step 7 is via a PASS at every prior stage including that gate, since any FAIL path already returned at Stop Condition 3. Proceed to Step 7.
 7. **Compile & Persist (Stage 6)** [grounded: agent_factory_orchestrator_spec.md:L114]
    1. Write the final artifact(s) to the resolved workspace path(s) from Step 2 (`target_dir` and/or `output`). IF this write fails (e.g. disk error, permission revoked since Step 2.2's check): set `status = "BLOCKED"`, set `blocker = {stage: "compile_persist", attempts_exhausted: false, defect_trace_memory_id: <internal-error id logged to agent-memory>}`, return the output object (Stop Condition 4). [extrapolated: the source defines the retry/BLOCKED mechanism only for stage verdict failures (L133-L138); a post-Stage-5 write failure is not itself a stage verdict and is not retriable, so it is treated as a second, non-retrying route to `BLOCKED`, distinguished from the circuit-breaker route by `attempts_exhausted: false`]
    2. Write a final Blackboard entry tagged `handoff` recording completion. [extrapolated: L160 defines `handoff` as "Output delivered by any subagent"; Stage 6 is performed by factory-conductor itself, not a subagent (L114), so applying `handoff` to the Conductor's own completion entry stretches the literal definition rather than restating it verbatim] IF this write fails: apply the same Stop Condition 4 handling as 7.1.
@@ -134,9 +137,9 @@ Field grounding: `command`/`target_dir`/`profile` from `/agent init <target_dir>
         "type": "object",
         "required": ["stage", "archetype", "secondary_archetype", "attempt", "model_used", "verdict", "pro_validated"],
         "properties": {
-          "stage": { "type": "string", "enum": ["sanitize_ground", "model_scope", "specify_contract", "synthesize_assemble", "adversarial_audit", "compile_persist"] },
-          "archetype": { "type": ["string", "null"], "enum": ["censor", "modeler", "specifier", "synthesizer", "critic", "executor", null] },
-          "secondary_archetype": { "type": ["string", "null"], "enum": ["censor", "modeler", "specifier", "synthesizer", "critic", "executor", null] },
+          "stage": { "type": "string", "enum": ["brainstorm_frame", "divergent_ideation", "brainstorm_fidelity", "brainstorm_critique", "brainstorm_quality_gate", "sanitize_ground", "model_scope", "specify_contract", "synthesize_assemble", "adversarial_audit", "compile_persist"] },
+          "archetype": { "type": ["string", "null"], "enum": ["censor", "modeler", "creative", "specifier", "synthesizer", "critic", "executor", null] },
+          "secondary_archetype": { "type": ["string", "null"], "enum": ["censor", "modeler", "creative", "specifier", "synthesizer", "critic", "executor", null] },
           "attempt": { "type": "integer", "minimum": 0, "maximum": 2 },
           "model_used": { "type": "string" },
           "verdict": { "type": "string", "enum": ["PASS", "FAIL"] },
@@ -208,6 +211,7 @@ Grounding: `stage` enum from the 6-stage pipeline [grounded: agent_factory_orche
 8. `archetype:executor` is required but no exemplar subagent is registered (the source names no exemplar for this archetype, unlike the other 5). [grounded: agent_factory_orchestrator_spec.md:L55-L57] Dispatch by `target_role: "archetype:executor"` literal, per `references/archetypes.md`; do not fabricate an exemplar name. [extrapolated: the source's silence on an exemplar is grounded, but the operational instruction to dispatch by the literal archetype-tag string is this skill's own non-inventive fallback, not a stated source rule]
 9. The constructed output object fails self-validation against the Output Schema (Step 8.1): this is an implementation defect in the conductor itself, not a new status value; return the fixed `status = "BLOCKED"` fallback object defined in Step 8.1 (`blocker.stage = "self_verification"`, `attempts_exhausted: false`) instead of a non-conforming object, without a second self-validation attempt.
 10. Stage 5 passed but the Step 7.1 file write or Step 7.2 final Blackboard write fails (e.g. a disk or permissions error after Step 2.2's earlier writability check): return `status = "BLOCKED"` with `blocker.stage = "compile_persist"`, `attempts_exhausted: false`, per Step 7.1/7.2. This is not retried, since the circuit breaker's retry mechanism (L133-L138) applies only to stage verdict failures, not to the terminal write step.
+11. A brainstorm handoff contains fewer than 3 new Candidates, duplicate IDs, paraphrases, missing schema fields, only one divergence axis, or a risky idea presented as grounded: return `verdict:FAIL`, preserve the defect trace, and retry the same brainstorm stage without switching to a convergence route.
 
 ## Definition of Done (DoD)
 
@@ -219,8 +223,10 @@ Grounding: `stage` enum from the 6-stage pipeline [grounded: agent_factory_orche
 - [ ] `status: SUCCESS` is returned if and only if `stage_trace`'s last entry is `{stage: "compile_persist", verdict: "PASS"}` and `output_paths` is non-empty.
 - [ ] `status: INPUT_INVALID` is returned if and only if Step 1.3 or Step 2.3 halted before Task Initialization; in that case `task_id` is `null` and `stage_trace` is empty, matching the Output Schema's conditional requirement.
 - [ ] Every `stage_trace` entry for a stage dispatched at `pro` tier has `pro_validated: true`.
-- [ ] No file was written to `target_dir`/`output` unless Stage 5 (Adversarial Audit) recorded `verdict:PASS`.
+- [ ] No file was written to `target_dir`/`output` unless the route-specific final gate recorded `verdict:PASS`: Stage 5 for standard routes or B4 `brainstorm_quality_gate` for brainstorm.
 - [ ] Every `ROUTE_REQUIRED` result contains top-level `task_id`, one valid pointer-only `routing_directive`, an empty `stage_trace`, `blocker: null`, and an array containing the complete pointer-dispatch object in `memory_pointers`; the conductor resumes only after the root returns a matching handoff pointer.
+- [ ] On a successful `brainstorm` run, the final artifact contains at least 3 unique Candidate records with complete schema fields, at least two divergence axes, explicit forcing methods, source references, grounding labels, and status `proposed`.
+- [ ] On a successful `brainstorm` run, no Candidate is promoted into Decisions or committed scope, and Open Questions plus unverified claims are preserved.
 
 ## Candidates
 
@@ -231,7 +237,7 @@ Grounding: `stage` enum from the 6-stage pipeline [grounded: agent_factory_orche
 ## Open questions
 
 1. `--model pro|fast` (L83) vocabulary does not map cleanly onto the four internal tier names `flash`/`pro`/`inherit`/`flash_lite` used by the Model Selection Matrix (L75-L80); the source never reconciles this. This skill treats the flag as an opaque override rather than inventing a name-to-name mapping (see Decisions); a maintainer ruling would let a mapping be encoded with confidence instead.
-2. Whether any of the command routes is intended to enter the 6-stage DAG below Stage 1, or skip a stage entirely (e.g. `/factory review` running only Stage 5), is not stated in the source beyond `/factory create`'s explicit "Full 6-stage synthesis" (L121). This skill currently runs the full pipeline for all routes (see Decisions); this is the most literal reading of the "every ... task" universal-pattern language (L96-L97) but is not itself confirmed per-route.
+2. Whether any non-brainstorm command route is intended to enter the 6-stage DAG below Stage 1, or skip a stage entirely (e.g. `/factory review` running only Stage 5), is not stated in the source beyond `/factory create`'s explicit "Full 6-stage synthesis" (L121). Standard routes currently use the full pipeline; brainstorm is the explicit divergence-route exception.
 3. No default is stated for `/factory init`'s `--profile` flag (L118); the Input Contract leaves it optional with no default rather than inventing one.
 4. `--profile <core|full>` and `--mode <fidelity|executability|all>`/`--fix` name enum values with no stated behavioral definition beyond the labels themselves (L118, L124); behavior for each value is not specified in the source.
 5. The source's own worked pointer-dispatch example (L147-L155) and tagging schema (L158-L166) provide no ID-generation rule for `task_id`/`memory_id` beyond one literal shape each; sequencing/uniqueness is left to the `agent-memory` MCP implementation.

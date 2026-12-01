@@ -32,6 +32,7 @@ Activate this skill when:
                    "inspect_config_object", "inspect_config_split_state", "inspect_recipe_state",
                    "find_config_owner"]},
     "recipe_path": {"type": "string"},
+    "recipe_name": {"type": "string"},
     "config_name": {"type": "string"},
     "reason": {"type": "string"}
   }
@@ -79,15 +80,15 @@ Activate this skill when:
 1. Check Drift Status:
    - Call `drush-runner:drush_exec_readonly(arguments:["config:status"])`
 2. Export Configuration:
-   - Call `drush-runner:drush_config_export()`
+   - Call `drush-runner:drush_config_export(confirm: true, reason: <input.reason>)`
 3. Import Configuration:
-   - Call `drush-runner:drush_config_import()`
+   - Call `drush-runner:drush_config_import(confirm: true, reason: <input.reason>)`
 4. Inspect Config Object:
    - Call `drupal-config:inspect_config_object(config_name: <input.config_name>)`
 5. Inspect Split State:
    - Call `drupal-config:inspect_config_split_state()`
 6. Inspect Recipe State Before Apply:
-   - Call `drupal-config:inspect_recipe_state(recipe_path: <input.recipe_path>)`
+   - Call `drupal-config:inspect_recipe_state(recipe_name: <input.recipe_name>)`
 7. Apply Recipe:
    - Call `drush-runner:drush_exec_mutating(arguments:["recipe", <input.recipe_path>],
      confirm:true, reason: <input.reason>)`

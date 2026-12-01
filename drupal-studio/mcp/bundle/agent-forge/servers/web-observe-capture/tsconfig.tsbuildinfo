@@ -1,1 +1,0 @@
-{"root":["./src/index.ts","./src/actor/actorPolicy.ts","./src/actor/authDrivers.ts","./src/browser/browserManager.ts","./src/capture/baselineCompare.ts","./src/capture/captureResolver.ts","./src/tools/captureTools.ts","./src/types/pixelmatch.d.ts"],"errors":true,"version":"6.0.3"}

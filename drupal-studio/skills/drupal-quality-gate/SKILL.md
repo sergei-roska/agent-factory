@@ -25,12 +25,13 @@ Activate this skill when:
   "$schema": "http://json-schema.org/draft-07/schema#",
   "title": "DrupalQualityGateInput",
   "type": "object",
-  "required": ["changed_paths"],
+  "required": ["project_root", "changed_paths"],
   "additionalProperties": false,
   "properties": {
+    "project_root": {"type": "string"},
     "changed_paths": {"type": "array", "items": {"type": "string"}},
     "checks": {"type": "array", "items": {"type": "string", "enum": ["phpcs", "phpstan",
-                "drupal_check", "rector_dry_run", "twig_cs", "eslint", "stylelint",
+                "drupal_check", "rector", "twig_cs", "eslint", "stylelint",
                 "composer_validate", "composer_audit"]}}
   }
 }
@@ -57,6 +58,7 @@ Activate this skill when:
 ## Design-by-Contract (DbC)
 
 ### Preconditions (requires)
+- `project_root` is a valid Drupal project root containing `composer.json`.
 - `changed_paths` is non-empty.
 
 ### Postconditions (ensures)
@@ -73,12 +75,9 @@ Activate this skill when:
 
 ## Procedure
 1. Run Quality Checks:
-   - Call `drupal-testing:run_quality_checks(checks:["phpcs","phpstan"],
-     changed_paths: <input.changed_paths>, timeout_seconds: 900)`
+   - Call `drupal-testing:run_quality_checks(project_root: <input.project_root>, checks:["phpcs","phpstan"], paths: <input.changed_paths>, timeout_ms: 900000)`
 2. Run Extended Checks (optional):
-   - Call `drupal-testing:run_quality_checks(checks:["drupal_check","rector_dry_run",
-     "twig_cs","eslint","stylelint","composer_validate","composer_audit"],
-     changed_paths: <input.changed_paths>, timeout_seconds: 900)`
+   - Call `drupal-testing:run_quality_checks(project_root: <input.project_root>, checks:["drupal_check","rector","twig_cs","eslint","stylelint","composer_validate","composer_audit"], paths: <input.changed_paths>, timeout_ms: 900000)`
 3. Adjudicate Verdict:
    - REASONING: the server returns FINDINGS, not a verdict string; the auditor computes
      verdict_marker as PASS iff both steps return zero findings on changed_paths.

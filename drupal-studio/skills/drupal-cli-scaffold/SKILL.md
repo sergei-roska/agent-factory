@@ -23,14 +23,18 @@ Activate this skill when:
   "$schema": "http://json-schema.org/draft-07/schema#",
   "title": "DrupalCliScaffoldInput",
   "type": "object",
-  "required": ["generator_type", "reason"],
+  "required": ["project_root", "generator_type", "reason", "module_name"],
   "additionalProperties": false,
   "properties": {
+    "project_root": {"type": "string"},
     "generator_type": {"type": "string", "enum": ["form:simple", "plugin:block",
-                         "entity:content", "service:custom", "controller:simple",
-                         "test:unit", "test:kernel", "test:functional",
-                         "test:functional-javascript"]},
+                         "entity:content", "service:custom", "controller",
+                         "test:unit", "test:kernel", "test:browser",
+                         "test:webdriver"]},
     "module_name": {"type": "string"},
+    "class_name": {"type": "string"},
+    "requirement": {"type": "string"},
+    "entity_type": {"type": "string"},
     "reason": {"type": "string"}
   }
 }
@@ -57,13 +61,15 @@ Activate this skill when:
 ## Design-by-Contract (DbC)
 
 ### Preconditions (requires)
-- `generator_type` is one of the 9 colon-namespaced Drush 13 generator ids; hyphenated
-  legacy ids (e.g. `form-simple`) are never accepted.
+- `generator_type` is one of the valid Drush 13 generator ids (`form:simple`, `plugin:block`,
+  `entity:content`, `service:custom`, `controller`, `test:unit`, `test:kernel`, `test:browser`,
+  `test:webdriver`); hyphenated legacy ids (e.g. `form-simple`) are never accepted.
+- Non-interactive execution is enforced with `--no-interaction` and answers provided via Drush arguments.
 
 ### Postconditions (ensures)
 - After the normalization step, every generated PHP file contains the literal
   `declare(strict_types=1);` on the line immediately following `<?php`, and
-  `run_quality_checks(checks:["phpcs"])` returns zero findings on the generated paths.
+  `run_quality_checks(project_root, checks:["phpcs"])` returns zero findings on the generated paths.
 
 ### Invariants
 - Environment detection is performed by the MCP server layer (Lando probe, then DDEV probe,
@@ -71,17 +77,16 @@ Activate this skill when:
 
 ## Procedure
 1. Generate Boilerplate:
-   - Call `drush-runner:drush_exec_mutating(arguments:["generate", <input.generator_type>],
-     confirm:true, reason: <input.reason>)`
+   - Call `drush-runner:drush_exec_mutating(arguments:["generate", <input.generator_type>, "--no-interaction"], confirm:true, reason: <input.reason>)`
 2. Generate Test Skeleton (test:* generator_type only):
-   - Call `drupal-testing:scaffold_test_skeleton(module_name: <input.module_name>)`
+   - Call `drupal-testing:scaffold_test_skeleton(project_root: <input.project_root>, requirement: <input.requirement>, level: "unit", module_name: <input.module_name>, class_name: <input.class_name>)`
 3. Generate Test Fixtures (test:* generator_type only):
-   - Call `drupal-testing:scaffold_test_fixtures(module_name: <input.module_name>)`
+   - Call `drupal-testing:scaffold_test_fixtures(project_root: <input.project_root>, entity_type: <input.entity_type>)`
 4. Normalize Generated Files:
    - HOST: edit - insert the literal line declare(strict_types=1); immediately after the <?php
      opening tag of every generated .php file
 5. Verify Quality:
-   - Call `drupal-testing:run_quality_checks(checks:["phpcs"], changed_paths: <generated_paths>)`
+   - Call `drupal-testing:run_quality_checks(project_root: <input.project_root>, checks:["phpcs"])`
 6. Set Quality Verdict:
    - REASONING: quality_verdict = PASS iff step 5 returns zero findings and every generated
      .php file contains declare(strict_types=1); immediately after <?php.

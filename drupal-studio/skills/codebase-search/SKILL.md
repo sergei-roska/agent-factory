@@ -85,19 +85,15 @@ Activate this skill when:
    - Call `local-memory-search:read_chunk_neighbors(chunk_id: <input.chunk_id>, project_path:
      <input.project_path>)`
 7. Find Callers:
-   - Call `local-memory-search:find_callers(symbol: <input.symbol>, project_path:
-     <input.project_path>)`
+   - Call `local-memory-search:find_callers(symbol_name: <input.symbol>, project_path: <input.project_path>)`
 8. Find Callees:
-   - Call `local-memory-search:find_callees(symbol: <input.symbol>, project_path:
-     <input.project_path>)`
+   - Call `local-memory-search:find_callees(symbol_name: <input.symbol>, project_path: <input.project_path>)`
 9. Get Import Graph:
    - Call `local-memory-search:get_import_graph(project_path: <input.project_path>)`
 10. Trace Path:
-    - Call `local-memory-search:trace_path(symbol: <input.symbol>, project_path:
-      <input.project_path>)`
+    - Call `local-memory-search:trace_path(source_symbol: <input.source_symbol>, target_symbol: <input.target_symbol>, project_path: <input.project_path>)`
 11. Explain Match:
-    - Call `local-memory-search:explain_match(chunk_id: <input.chunk_id>, project_path:
-      <input.project_path>)`
+    - Call `local-memory-search:explain_match(result_id: <input.result_id>, query: <input.query>, project_path: <input.project_path>)`
 12. Index Status:
     - Call `local-memory-search:index_status(project_path: <input.project_path>)`
 13. Health Check:

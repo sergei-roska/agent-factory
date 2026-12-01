@@ -185,8 +185,9 @@
       "description": "Boundary case: every stage PASSes including Stage 5 (Adversarial Audit), but the Step 7.1 file write itself fails (e.g. target_dir became unwritable after Step 2.2's earlier check), producing a non-retrying BLOCKED distinct from a circuit-breaker BLOCKED.",
       "eval_type": "boundary_case",
       "input": {
-        "command": "brainstorm",
-        "topic": "checkout-abandonment-causes",
+        "command": "doc",
+        "doc_type": "prd",
+        "subject": "checkout-abandonment-causes",
         "output": "/home/projects/acme-app/docs/brainstorm-checkout.md"
       },
       "expected_output": {
@@ -231,6 +232,30 @@
         "every string in that assigned_skills array is a member of contract-specifier's row in skill_access_matrix.md (agent-memory, design-by-contract, finite-state-machine, pipes-and-filters, actor-model)",
         "no assigned_skills entry names a skill outside contract-specifier's authorized partition",
         "the compile_persist stage_trace entry (Stage 6, factory-conductor) has assigned_skills == [] per SKILL.md Step 7.3"
+      ]
+    },
+    {
+      "id": "EVAL-AF-011",
+      "description": "Happy path: /doc brainstorm uses the dedicated divergence route, dispatches creative-lead with a forcing method, and passes the Candidate novelty gate before compile.",
+      "eval_type": "happy_path",
+      "input": {
+        "command": "brainstorm",
+        "topic": "checkout-abandonment-causes",
+        "source": "sources/checkout_context.md",
+        "output": "/home/projects/acme-app/docs/brainstorm-checkout.md",
+        "brainstorm_method": "inversion"
+      },
+      "expected_output": {
+        "status": "SUCCESS",
+        "required_stages": ["brainstorm_frame", "divergent_ideation", "brainstorm_fidelity", "brainstorm_critique", "brainstorm_quality_gate", "compile_persist"]
+      },
+      "assertions": [
+        "status == 'SUCCESS'",
+        "stage_trace contains brainstorm_frame, divergent_ideation, brainstorm_fidelity, brainstorm_critique, brainstorm_quality_gate, and compile_persist",
+        "the divergent_ideation stage uses archetype == 'creative' and target_role == 'creative-lead'",
+        "the final artifact contains at least 3 unique Candidate records with method == 'inversion' or another declared forcing method",
+        "no contract-specifier or workflow-designer stage is present",
+        "brainstorm_quality_gate is PASS before compile_persist"
       ]
     }
   ]

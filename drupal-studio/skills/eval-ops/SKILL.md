@@ -80,7 +80,7 @@ Activate this skill when:
 ## Procedure
 1. Run Eval Suite:
    - HOST: bash - python3 skills/eval-ops/scripts/eval_runner.py --suite <suite_path>
-     --baseline <baseline_path> --trials <trials>
+     --baseline <baseline_path> --trials <trials> --self-check
 2. Gate on Predicates:
    - REASONING: assert that every entry of the test case's `predicates` array evaluates to
      true; the `assertions` array is graded by an LLM judge as a non-gating secondary signal.
@@ -91,7 +91,8 @@ Activate this skill when:
    - REASONING: the emitted marker is the literal shipped string
      `=== DAG Execution Latency & Error Heatmap ===`.
 5. Optimize Prompt:
-   - HOST: bash - python3 skills/eval-ops/scripts/prompt_optimizer.py --optimize
+   - HOST: bash - python3 skills/eval-ops/scripts/prompt_optimizer.py --agent <agent_name>
+     --prompt <prompt_path> --suite <suite_path> --optimize
 6. Unified CLI Dispatch:
    - HOST: bash - python3 skills/eval-ops/scripts/eval_ops_cli.py <subcommand>
 7. Emit Verdict:

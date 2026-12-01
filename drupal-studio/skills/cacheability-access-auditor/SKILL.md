@@ -64,7 +64,7 @@ Activate this skill when:
 
 ## Procedure
 1. P1 Missing accessCheck:
-   - Call `drupal-static:trace_code_references(symbol:"accessCheck", symbol_type:"auto")`
+   - HOST: grep for 'entityQuery\(' across custom module PHP files
    - Call `drupal-static:find_plugin_classes()`
    - Call `drupal-static:find_controller_handlers()`
    - REASONING: apply SEC-1's PREDICATE over the returned file/line hits to detect
@@ -75,7 +75,7 @@ Activate this skill when:
    - HOST: grep - apply SEC-4's PREDICATE over the enumerated .twig files to detect
      UNSAFE_TWIG_RAW.
 3. P3 Static \Drupal:: in OOP classes:
-   - Call `drupal-static:trace_code_references(symbol:"\\Drupal", symbol_type:"php_symbol")`
+   - HOST: grep for '\\Drupal::' across custom module PHP files
    - Call `drupal-static:find_plugin_classes()`
    - Call `drupal-static:find_service_definitions()`
    - REASONING: cross-reference the hits against OOP class files, applying the D-37/CS-2

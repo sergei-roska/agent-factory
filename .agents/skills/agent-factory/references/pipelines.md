@@ -33,9 +33,42 @@ Stage 6: Compile & Persist       (factory-conductor)
 
 Note: Stage 6 is annotated `(factory-conductor)`, the conductor's own literal role, not an `archetype:*` tag like Stages 1-5. [grounded: sources/factory_conductor_skill_spec_prompt.md:L114] Stage 6 is therefore tagged on the Blackboard with `role:factory-conductor` and no `archetype:<type>` tag. [extrapolated: direct reading of the asymmetry between L99/102/105/108/111 (archetype-tagged) and L114 (role-named, not archetype-tagged)]
 
+## Brainstorm Divergence Route
+
+The `brainstorm` command is a route-specific exception to the universal
+pipeline. It MUST use the dedicated divergence contract in
+`references/brainstorming.md`:
+
+```text
+B0 Frame and Preserve        (factory-conductor, deterministic)
+             |
+             v
+B1 Divergent Ideation        (archetype:creative, creative-lead)
+             |
+             v
+B2 Fidelity Labeling         (archetype:censor, fidelity-skeptic)
+             |
+             v
+B3 Feasibility Critique      (archetype:critic, executability-critic)
+             |
+             v
+B4 Novelty and Coverage Gate (factory-conductor, deterministic)
+             |
+             v
+B5 Compile and Persist       (factory-conductor)
+```
+
+The conductor MUST NOT dispatch `contract-specifier` or `workflow-designer` in
+this route unless the user explicitly requests a second technicalization pass.
+B4 is the mandatory pre-write quality gate for this route. The universal Stage
+5 gate remains mandatory for all non-brainstorm routes.
+
 ### Command-Route Coverage Rule
 
-The source states the universal pattern applies to "every robust analytical or synthesis task" with no stated exception. [grounded: sources/factory_conductor_skill_spec_prompt.md:L96-L97] Only `/factory create` is explicitly confirmed in the route list as "Full 6-stage synthesis." [grounded: sources/factory_conductor_skill_spec_prompt.md:L121] No route description states a narrower stage subset for any of the other routes, and no route description states a fuller-than-default subset either. Resolution: all command routes execute the full 6-stage pipeline (Stage 1 through Stage 6) in order. [extrapolated: this applies the source's own universal-pattern wording (L96-L97) uniformly to all routes instead of inventing per-command stage-skip logic, but the source never states this per-route; it is an inference from "every ... task", not an enumerated fact] See SKILL.md Open Questions for the residual ambiguity this resolution does not remove.
+The universal pattern applies to standard analytical and synthesis routes. The
+`brainstorm` command is explicitly routed through the dedicated divergence
+pipeline above so that ideation is not collapsed into specification. All other
+routes retain the universal six-stage lifecycle.
 
 ## Supported Core Command Routes
 
@@ -50,7 +83,7 @@ The source states the universal pattern applies to "every robust analytical or s
 | Factory | review | `/factory review <target_path> [--mode fidelity\|executability\|all] [--fix]` | Runs targeted verification or in-place refactoring on external agents, skills, or prompts. |
 | Factory | spike | `/factory spike <name> --goal <str> [--target-dir <path>]` | Rapid unconstrained exploratory prototyping in isolated scratchpad before formalization. |
 | Doc | doc | `/doc <type> <subject> [--source <path>] [--output <path>] [--fast-path]` | Generates `prd`, `tz` (Technical Specification), `adr`, or `task` documentation. |
-| Doc | brainstorm | `/doc brainstorm <topic> [--source <path>] [--output <path>]` | Runs multi-perspective ideation, attack on assumptions, and trade-off matrix compilation. |
+| Doc | brainstorm | `/doc brainstorm <topic> [--source <path>] [--output <path>] [--method <forcing-method>]` | Runs the dedicated divergence route with forcing methods, Candidate schema validation, and novelty coverage checks. |
 | Doc | review | `/doc review <target_path> [--mode fidelity\|executability\|all] [--fix]` | Runs targeted verification or audit on formal documentation and specifications. |
 
 `--profile <core|full>` (init) and `--mode <fidelity|executability|all>` / `--fix` (review) name their enum values in the source with no stated behavioral definition beyond the enum labels themselves. [grounded: sources/factory_conductor_skill_spec_prompt.md:L118,L124]

@@ -22,17 +22,19 @@ Activate this skill when:
   "$schema": "http://json-schema.org/draft-07/schema#",
   "title": "DevTestcodeInput",
   "type": "object",
-  "required": ["test_level", "selector"],
+  "required": ["project_root", "test_level", "module_name", "class_name", "requirement", "entity_type"],
   "additionalProperties": false,
   "properties": {
+    "project_root": {"type": "string"},
     "test_level": {"type": "string", "enum": ["unit", "kernel", "functional",
                     "functional_javascript", "javascript"]},
-    "selector": {"type": "string"},
+    "module_name": {"type": "string"},
+    "class_name": {"type": "string"},
+    "requirement": {"type": "string"},
+    "entity_type": {"type": "string"},
     "filter": {"type": "string"},
     "group": {"type": "string"},
-    "timeout_seconds": {"type": "integer", "minimum": 1, "maximum": 900},
-    "validation_run_id": {"type": "string"},
-    "random_seed": {"type": "integer"}
+    "timeout_ms": {"type": "integer", "minimum": 1, "maximum": 900000}
   }
 }
 ```
@@ -74,29 +76,24 @@ Activate this skill when:
 
 ## Procedure
 1. Inspect Test Environment:
-   - Call `drupal-testing:inspect_test_environment()`
+   - Call `drupal-testing:inspect_test_environment(project_root: <input.project_root>)`
 2. Discover Tests:
-   - Call `drupal-testing:discover_tests(group: <input.group>)`
+   - Call `drupal-testing:discover_tests(project_root: <input.project_root>, module: <input.module_name>, levels: [<input.test_level>])`
 3. Select Tests For Changeset:
-   - Call `drupal-testing:select_tests_for_changeset()`
+   - Call `drupal-testing:select_tests_for_changeset(project_root: <input.project_root>, changeset: [<input.module_name>])`
 4. Scaffold Test Skeleton:
-   - Call `drupal-testing:scaffold_test_skeleton(test_level: <input.test_level>)`
+   - Call `drupal-testing:scaffold_test_skeleton(project_root: <input.project_root>, requirement: <input.requirement>, level: <input.test_level>, module_name: <input.module_name>, class_name: <input.class_name>)`
 5. Scaffold Test Fixtures:
-   - Call `drupal-testing:scaffold_test_fixtures(test_level: <input.test_level>)`
+   - Call `drupal-testing:scaffold_test_fixtures(project_root: <input.project_root>, entity_type: <input.entity_type>)`
 6. Run Test (RED):
-   - Call `drupal-testing:run_test(test_level: <input.test_level>, selector: <input.selector>,
-     filter: <input.filter>, group: <input.group>, timeout_seconds: <input.timeout_seconds>,
-     validation_run_id: <input.validation_run_id>, random_seed: <input.random_seed>)`
+   - Call `drupal-testing:run_test(project_root: <input.project_root>, test_level: <input.test_level>, filter: <input.filter>, group: <input.group>, timeout_ms: <input.timeout_ms>)`
    - REASONING: confirm run_state = VALID_RED before writing implementation code.
 7. Implement Feature:
    - HOST: write - implement the minimal code to satisfy the test.
 8. Run Test (GREEN):
-   - Call `drupal-testing:run_test(test_level: <input.test_level>, selector: <input.selector>,
-     filter: <input.filter>, group: <input.group>, timeout_seconds: <input.timeout_seconds>,
-     validation_run_id: <input.validation_run_id>, random_seed: <input.random_seed>)`
+   - Call `drupal-testing:run_test(project_root: <input.project_root>, test_level: <input.test_level>, filter: <input.filter>, group: <input.group>, timeout_ms: <input.timeout_ms>)`
 9. Collect Test Artifacts:
-   - Call `drupal-testing:collect_test_artifacts(test_run_id: <test_run_id>,
-     include_contents:true, max_chars:20000)`
+   - Call `drupal-testing:collect_test_artifacts(project_root: <input.project_root>, test_run_id: <test_run_id>, include_output: true, max_chars: 20000)`
 
 ## Failure Modes
 | Code | Trigger | Detection | Recovery | Terminal? |

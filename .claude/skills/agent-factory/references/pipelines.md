@@ -31,9 +31,40 @@ Stage 6: Compile & Persist       (factory-conductor)
 
 Stage 6 is performed by `factory-conductor` itself, not an archetype-classified subagent, and is therefore tagged on the Blackboard with `role:factory-conductor` and no `archetype:<type>` tag.
 
+## Brainstorm Divergence Route
+
+The `brainstorm` command is a route-specific exception to the universal
+pipeline. It MUST use the dedicated divergence contract in
+`references/brainstorming.md`:
+
+```text
+B0 Frame and Preserve        (factory-conductor, deterministic)
+             |
+             v
+B1 Divergent Ideation        (archetype:creative, creative-lead)
+             |
+             v
+B2 Fidelity Labeling         (archetype:censor, fidelity-skeptic)
+             |
+             v
+B3 Feasibility Critique      (archetype:critic, executability-critic)
+             |
+             v
+B4 Novelty and Coverage Gate (factory-conductor, deterministic)
+             |
+             v
+B5 Compile and Persist       (factory-conductor)
+```
+
+The conductor MUST NOT dispatch `contract-specifier` or `workflow-designer` in
+this route unless the user explicitly requests a second technicalization pass.
+B4 is the mandatory pre-write quality gate for this route. The universal Stage
+5 gate remains mandatory for all non-brainstorm routes.
+
 ### Command-Route Coverage Rule
 
-All 7 command routes execute the full 6-stage pipeline (Stage 1 through Stage 6) in order; no route skips a stage.
+All standard command routes execute the universal 6-stage pipeline. The
+`brainstorm` route executes the dedicated divergence pipeline above.
 
 ## Supported Core Command Routes
 
@@ -54,7 +85,7 @@ Syntax mirrors `.claude/commands/factory.md`'s and `.claude/commands/doc.md`'s "
 | Command | Syntax | Description |
 | --- | --- | --- |
 | doc | `/doc <type> <subject> [--source <path>] [--output <path>]` | Generates `prd`, `tz` (Technical Specification), `adr`, or `task` documentation. |
-| brainstorm | `/doc brainstorm <topic> [--source <path>] [--output <path>]` | Runs multi-perspective ideation and trade-off matrix compilation. |
+| brainstorm | `/doc brainstorm <topic> [--source <path>] [--output <path>] [--method <forcing-method>]` | Runs the dedicated divergence route with forcing methods, Candidate schema validation, and novelty coverage checks. |
 | review | `/doc review <target_path> [--mode fidelity\|executability\|all] [--fix]` | Runs targeted verification, or (with `--fix`) in-place refactoring, on formal documentation or specs. |
 
 `review` exists under both `/factory` and `/doc`: both entry points dispatch the same

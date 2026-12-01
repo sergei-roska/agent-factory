@@ -11,6 +11,7 @@ Reference for `agent-factory` (`factory-conductor`). This document details the c
 | `factory-conductor` | `archetype:conductor` | Coordinates pipelines, routes commands, writes files | Scoped target path + blackboard | `inherit` |
 | `fidelity-skeptic` | `archetype:censor` | Strips fluff, fact-checks against sources, emits PASS/FAIL | Read-only / Blackboard handoffs | `flash` |
 | `domain-architect` | `archetype:modeler` | Models domain boundaries, extracts skill taxonomies, scopes PRD | Read-only / Blackboard handoffs | `pro` |
+| `creative-lead` | `archetype:creative` | Generates structurally different brainstorm Candidates | Read-only / Blackboard handoffs | `pro` |
 | `contract-specifier` | `archetype:specifier` | Authors strict I/O schemas, algorithms, and technical specs (TZ) | Read-only / Blackboard handoffs | `pro` |
 | `workflow-designer` | `archetype:synthesizer` | Authors production AGENT.md prompts and few-shot pairs | Read-only / Blackboard handoffs | `inherit` / `pro` |
 | `executability-critic` | `archetype:critic` | Autonomy stress-tester, edge cases, DoD, and evals.json | Read-only / Blackboard handoffs | `pro` |
@@ -35,7 +36,16 @@ Reference for `agent-factory` (`factory-conductor`). This document details the c
   - Brainstorming: Maps conceptual problem spaces, architectural trade-offs, and requirement matrices.
   - Strips fluff, irrelevant chatter, and unsupported assumptions before structuring domain boundaries.
 
-### 2.3. Contract & Data Specifier (`contract-specifier`)
+### 2.3. Creative Lead (`creative-lead`)
+- Role Archetype: Divergent ideator and brainstorm specialist.
+- Responsibilities:
+  - Applies the selected forcing method exactly.
+  - Produces at least three structurally different Candidates.
+  - Records the delta from baseline, divergence axis, source references, and trade-offs for every Candidate.
+  - Preserves speculative ideas as `unverified` Candidates rather than promoting or deleting them.
+  - Must not choose a winner or write committed scope.
+
+### 2.4. Contract & Data Specifier (`contract-specifier`)
 - Role Archetype: Deterministic schema engineer and technical requirements author.
 - Responsibilities:
   - Agent Synthesis: Authors input/output JSON schemas, state machine transitions, and step-by-step algorithms.
@@ -43,14 +53,14 @@ Reference for `agent-factory` (`factory-conductor`). This document details the c
   - Technical Prompts: Defines structural prompt input/output contracts, parsing rules, and negative constraints.
   - Prohibits vague directives (e.g. "analyze carefully", "act appropriately").
 
-### 2.4. Workflow & Prompt Designer (`workflow-designer`)
+### 2.5. Workflow & Prompt Designer (`workflow-designer`)
 - Role Archetype: Cognitive workflow engineer and lead prompt architect.
 - Responsibilities:
   - System Prompts: Designs production-grade system prompts for any domain using structured scratchpads and chain-of-thought protocols.
   - Few-Shot Compilation: Crafts realistic positive and edge-case negative few-shot examples.
   - Cognitive Scaffolding: Formulates execution loops, tool calling protocols, and fallback strategies.
 
-### 2.5. Fidelity & Fluff Skeptic (`fidelity-skeptic`)
+### 2.6. Fidelity & Fluff Skeptic (`fidelity-skeptic`)
 - Role Archetype: Anti-hallucination auditor, ground-truth fact checker, fluff censor.
 - Responsibilities:
   - Agent & Skill Audit: Inspects existing external agents for ungrounded tools, vague instructions, and fluff.
@@ -58,7 +68,7 @@ Reference for `agent-factory` (`factory-conductor`). This document details the c
   - Tags items deterministically: `[grounded]`, `[extrapolated]`, `[unverified]`.
   - Emits `verdict:FAIL` when ungrounded parameters, impossible requirements, or fluff remain.
 
-### 2.6. Feasibility & Executability Critic (`executability-critic`)
+### 2.7. Feasibility & Executability Critic (`executability-critic`)
 - Role Archetype: Autonomous execution stress-tester and quality assurance lead.
 - Responsibilities:
   - Stress-Testing: Evaluates whether agent skills, technical specifications, or prompts can be executed autonomously by an LLM or software system without hidden human intuition.
@@ -74,6 +84,7 @@ To prevent prompt saturation, context budget exhaustion, and conflicting tool in
 | `factory-conductor` | `archetype:conductor` | `agent-factory`, `agent-memory`, `serial-item-processor`, `supervisor-tree`, `rate-limiter-throttler`, `circuit-breaker`, `dead-letter-queue`, `fork-join` |
 | `fidelity-skeptic` | `archetype:censor` | `agent-memory`, `design-by-contract` |
 | `domain-architect` | `archetype:modeler` | `agent-memory`, `divide-and-conquer`, `actor-model`, `finite-state-machine`, `raft-quorum-consensus`, `fork-join` |
+| `creative-lead` | `archetype:creative` | `agent-memory` |
 | `contract-specifier` | `archetype:specifier` | `agent-memory`, `design-by-contract`, `finite-state-machine`, `pipes-and-filters`, `actor-model` |
 | `workflow-designer` | `archetype:synthesizer` | `agent-memory`, `two-phase-commit`, `saga-transaction-manager`, `copy-on-write`, `idempotency-key-filter`, `event-sourcing`, `lru-context-pruner` |
 | `executability-critic` | `archetype:critic` | `agent-memory`, `design-by-contract`, `dead-letter-queue`, `circuit-breaker` |

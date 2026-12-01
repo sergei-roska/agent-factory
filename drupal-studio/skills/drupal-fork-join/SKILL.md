@@ -124,7 +124,7 @@ Activate this skill when:
      c. Poll Phase Barrier: Call `agent-memory:search_memories(tags:["wi:<task_id>", "branch-result"])` until all branches in current phase report terminal verdicts.
      d. Evaluate Phase Barrier: If any branch reports `FAIL`, set `barrier_status = PARTIAL_FAIL` and halt execution immediately (tripping circuit breaker).
 2. Fallback Flat Fork (when `phases` omitted):
-   - Execute all branches in `branches` concurrently, blocking at single barrier.
+   - HOST: execute all branches in `branches` concurrently, blocking at single barrier.
 3. Merge in Deterministic Order:
    - REASONING: merge branch_results in the initial branch declaration order across phases.
 4. Join Journal:

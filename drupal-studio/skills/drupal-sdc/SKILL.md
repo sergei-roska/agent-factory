@@ -10,6 +10,8 @@ Author, structure, and validate modern Single Directory Components (SDC) for Dru
 Drupal 11. Enforces strict component directory encapsulation, Draft-07 JSON Schema for props
 and slots, modular CSS namespaces, and a mechanical four-check WCAG 2.1 AA battery.
 
+Do not depend on or enable the `sdc` module; component discovery is provided by core itself (`Drupal\Core\Theme\ComponentPluginManager`).
+
 ## Activation Triggers
 Activate this skill when:
 - Creating reusable UI components (cards, accordions, modals, navigation bars) in custom themes

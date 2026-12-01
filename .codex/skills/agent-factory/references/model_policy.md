@@ -21,6 +21,7 @@ The conductor MUST NOT rewrite, reinterpret, or silently promote a role's config
 | --- | --- | --- | --- |
 | `archetype:censor` | `flash` | Pattern matching, fluff removal, token-level grounding | Low / Standard scratchpad |
 | `archetype:modeler` | `pro` or `inherit` | High-dimensional reasoning, domain abstraction | High / Multi-step decomposition |
+| `archetype:creative` | `pro` | Divergent search, forced reframing, structural option generation | High / Multi-option exploration |
 | `archetype:specifier` | `pro` or `inherit` | Rigid schema correctness, zero-drift algorithmic logic | High / Explicit boundary validation |
 | `archetype:synthesizer` | `inherit` or `pro` | Production prompt synthesis, cognitive workflow structure | Medium / Structured few-shot crafting |
 | `archetype:critic` | `pro` | Adversarial edge-case discovery, stress-testing | High / Extended adversarial critique |

@@ -10,12 +10,22 @@
         "symfony/yaml": "^6.0 || ^7.0"
     },
     "repositories": [
-        { "type": "path", "url": "../shared-args" }
+        {
+            "type": "path",
+            "url": "../shared-args",
+            "options": {
+                "symlink": false
+            }
+        }
     ],
     "autoload": {
-        "psr-4": { "DrupalMcp\\Browser\\": "src/" }
+        "psr-4": {
+            "DrupalMcp\\Browser\\": "src/"
+        }
     },
     "config": {
-        "allow-plugins": { "php-http/discovery": true }
+        "allow-plugins": {
+            "php-http/discovery": true
+        }
     }
 }

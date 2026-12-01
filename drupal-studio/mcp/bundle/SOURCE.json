@@ -1,0 +1,14 @@
+{
+  "mcp-forge": {
+    "repo": "mcp-forge",
+    "commit": "5562c0a3ca98b75fe29515398be36e7baf9f8fe8",
+    "date": "2026-09-25T23:20:00Z",
+    "dirty": false
+  },
+  "agent-forge": {
+    "repo": "agent-forge",
+    "commit": "d642e8844859e2c9cb2d5a06b2e4fc274f1184ff",
+    "date": "2026-09-25T23:20:00Z",
+    "dirty": false
+  }
+}

@@ -22,10 +22,12 @@ Activate this skill when:
   "$schema": "http://json-schema.org/draft-07/schema#",
   "title": "UpdateHookSafetyInput",
   "type": "object",
-  "required": ["hook_number", "module_name"],
+  "required": ["project_root", "target", "hook_number", "module_name"],
   "additionalProperties": false,
   "properties": {
-    "hook_number": {"type": "string", "pattern": "^(10|11)[0-9]{3}$"},
+    "project_root": {"type": "string"},
+    "target": {"type": "string"},
+    "hook_number": {"type": "string", "pattern": "^(10|11)[0-9]{1,2}[0-9]{2}$"},
     "module_name": {"type": "string"},
     "reason": {"type": "string"}
   }
@@ -53,11 +55,7 @@ Activate this skill when:
 ## Design-by-Contract (DbC)
 
 ### Preconditions (requires)
-- Update hook numbers on the 10.3+/11 baseline are five-digit integers matching
-  `^(10|11)[0-9]{3}$`: the first two digits are the core major (10 or 11), the third digit is
-  the module's schema series, and the last two are a zero-padded sequential counter starting at
-  01. Examples: `hook_update_10001` (Drupal 10, series 0, update 01), `hook_update_11001`
-  (Drupal 11). Numbers must increase monotonically within a module.
+- Update hook numbers on the 10.3+/11 baseline match `^(10|11)[0-9]{1,2}[0-9]{2}$`: the first two digits are the core major (10 or 11), followed by 1-2 digits for the module's own major release version (0 for unversioned custom modules), and the last two are a zero-padded sequential counter starting at 01. Hook numbers must be strictly greater than the highest existing `<module>_update_N` in the `.install` file, and never reuse or renumber a number that has shipped.
 
 ### Postconditions (ensures)
 - `create_snapshot` always completes and returns a `snapshot_id` before `updatedb` is ever
@@ -71,7 +69,7 @@ Activate this skill when:
 
 ## Procedure
 1. Create Pre-Flight Snapshot:
-   - Call `drupal-sandbox:create_snapshot(label: <input.hook_number>, confirm:true)`
+   - Call `drupal-sandbox:create_snapshot(project_root: <input.project_root>, target: <input.target>, label: <input.hook_number>)`
 2. Author Update Hook:
    - HOST: write - implement hook_update_<input.hook_number> or
      hook_post_update_<input.module_name> with the inline comment
@@ -92,7 +90,7 @@ Activate this skill when:
 ## Failure Modes
 | Code | Trigger | Detection | Recovery | Terminal? |
 |------|---------|-----------|----------|-----------|
-| INVALID_HOOK_NUMBER | hook_number does not match ^(10\|11)[0-9]{3}$ | Precondition check | Reject request | yes |
+| INVALID_HOOK_NUMBER | hook_number does not match ^(10\|11)[0-9]{1,2}[0-9]{2}$ | Precondition check | Reject request | yes |
 | SNAPSHOT_FAILURE | create_snapshot errors or returns no snapshot_id | Tool error | Retry once, then halt before updatedb | yes |
 | UPDATEDB_FAILURE | drush_exec_mutating(updatedb) returns non-zero | Tool error result | Restore from snapshot_id, escalate to devops | yes |
 | POST_STATE_REGRESSION | debug_update_state shows a regression versus pre-state | Step 5 comparison | Restore from snapshot_id | yes |

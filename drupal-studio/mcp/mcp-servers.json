@@ -13,7 +13,7 @@
       "args": ["${TARGET_DIR}/.agents/mcp/drush-runner/server.py"],
       "env": {
         "PROJECT_ROOT": "${TARGET_DIR}",
-        "DRUPAL_ROOT": "${TARGET_DIR}/web"
+        "DRUPAL_ROOT": "${TARGET_DIR}/${DOCROOT}"
       }
     },
     "local-memory-indexer": {
@@ -42,7 +42,7 @@
       "args": ["${MCP_FORGE_DIR}/drupal-static/bin/server.php"],
       "env": {
         "PROJECT_ROOT": "${TARGET_DIR}",
-        "DRUPAL_ROOT": "${TARGET_DIR}/web"
+        "DRUPAL_ROOT": "${TARGET_DIR}/${DOCROOT}"
       }
     },
     "drupal-config": {
@@ -50,7 +50,7 @@
       "args": ["${MCP_FORGE_DIR}/drupal-config/bin/server.php"],
       "env": {
         "PROJECT_ROOT": "${TARGET_DIR}",
-        "DRUPAL_ROOT": "${TARGET_DIR}/web"
+        "DRUPAL_ROOT": "${TARGET_DIR}/${DOCROOT}"
       }
     },
     "drupal-content": {
@@ -58,7 +58,7 @@
       "args": ["${MCP_FORGE_DIR}/drupal-content/bin/server.php"],
       "env": {
         "PROJECT_ROOT": "${TARGET_DIR}",
-        "DRUPAL_ROOT": "${TARGET_DIR}/web"
+        "DRUPAL_ROOT": "${TARGET_DIR}/${DOCROOT}"
       }
     },
     "drupal-ops": {
@@ -66,7 +66,7 @@
       "args": ["${MCP_FORGE_DIR}/drupal-ops/bin/server.php"],
       "env": {
         "PROJECT_ROOT": "${TARGET_DIR}",
-        "DRUPAL_ROOT": "${TARGET_DIR}/web"
+        "DRUPAL_ROOT": "${TARGET_DIR}/${DOCROOT}"
       }
     },
     "drupal-render": {
@@ -74,7 +74,7 @@
       "args": ["${MCP_FORGE_DIR}/drupal-render/bin/server.php"],
       "env": {
         "PROJECT_ROOT": "${TARGET_DIR}",
-        "DRUPAL_ROOT": "${TARGET_DIR}/web"
+        "DRUPAL_ROOT": "${TARGET_DIR}/${DOCROOT}"
       }
     },
     "drupal-db-ops": {
@@ -82,7 +82,7 @@
       "args": ["${MCP_FORGE_DIR}/drupal-db-ops/bin/server.php"],
       "env": {
         "PROJECT_ROOT": "${TARGET_DIR}",
-        "DRUPAL_ROOT": "${TARGET_DIR}/web"
+        "DRUPAL_ROOT": "${TARGET_DIR}/${DOCROOT}"
       }
     },
     "drupal-browser": {
@@ -98,7 +98,7 @@
       "args": ["${AGENT_FORGE_DIR}/servers/drupal-testing/dist/index.js"],
       "env": {
         "PROJECT_ROOT": "${TARGET_DIR}",
-        "DRUPAL_ROOT": "${TARGET_DIR}/web",
+        "DRUPAL_ROOT": "${TARGET_DIR}/${DOCROOT}",
         "DRUPAL_TESTING_ARTIFACTS_DIR": "${TARGET_DIR}/.mcp-artifacts/drupal-testing"
       }
     },
@@ -107,7 +107,7 @@
       "args": ["${AGENT_FORGE_DIR}/servers/drupal-sandbox/dist/index.js"],
       "env": {
         "PROJECT_ROOT": "${TARGET_DIR}",
-        "DRUPAL_ROOT": "${TARGET_DIR}/web"
+        "DRUPAL_ROOT": "${TARGET_DIR}/${DOCROOT}"
       }
     }
   }

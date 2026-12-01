@@ -31,9 +31,11 @@ Activate this skill when:
       "list_custom_modules", "find_hook_implementations", "find_service_definitions",
       "find_event_subscribers", "find_plugin_classes", "find_form_classes",
       "find_controller_handlers", "find_preprocess_functions", "find_drush_commands",
-      "trace_runtime_to_code", "summarize_code_inventory", "read_sync_config",
-      "classify_changeset", "trace_code_references"]},
-    "symbol": {"type": "string"},
+      "trace_runtime_to_code", "summarize_code_inventory", "read_sync_config"]},
+    "hook_name": {"type": "string"},
+    "class_name": {"type": "string"},
+    "domain": {"type": "string"},
+    "identifier": {"type": "string"},
     "config_name": {"type": "string"},
     "pattern": {"type": "string"}
   }
@@ -60,7 +62,7 @@ Activate this skill when:
 ## Design-by-Contract (DbC)
 
 ### Preconditions (requires)
-- `operation` is one of the 14 registered server tool names, never a hand-curated synonym.
+- `operation` is one of the 12 registered server tool names, never a hand-curated synonym.
 
 ### Postconditions (ensures)
 - `read_sync_config` documents `config_name` as an exact name or prefix match and `pattern` as
@@ -73,7 +75,7 @@ Activate this skill when:
 1. List Custom Modules:
    - Call `drupal-static:list_custom_modules()`
 2. Find Hook Implementations:
-   - Call `drupal-static:find_hook_implementations(symbol: <input.symbol>)`
+   - Call `drupal-static:find_hook_implementations(hook_name: <input.hook_name>)`
 3. Find Service Definitions:
    - Call `drupal-static:find_service_definitions()`
 4. Find Event Subscribers:
@@ -81,7 +83,7 @@ Activate this skill when:
 5. Find Plugin Classes:
    - Call `drupal-static:find_plugin_classes()`
 6. Find Form Classes:
-   - Call `drupal-static:find_form_classes()`
+   - Call `drupal-static:find_form_classes(class_name: <input.class_name>)`
 7. Find Controller Handlers:
    - Call `drupal-static:find_controller_handlers()`
 8. Find Preprocess Functions:
@@ -89,21 +91,16 @@ Activate this skill when:
 9. Find Drush Commands:
    - Call `drupal-static:find_drush_commands()`
 10. Trace Runtime to Code:
-    - Call `drupal-static:trace_runtime_to_code(symbol: <input.symbol>)`
+    - Call `drupal-static:trace_runtime_to_code(domain: <input.domain>, identifier: <input.identifier>)`
 11. Summarize Code Inventory:
     - Call `drupal-static:summarize_code_inventory()`
 12. Read Sync Config:
-    - Call `drupal-static:read_sync_config(config_name: <input.config_name>,
-      pattern: <input.pattern>)`
-13. Classify Changeset:
-    - Call `drupal-static:classify_changeset()`
-14. Trace Code References:
-    - Call `drupal-static:trace_code_references(symbol: <input.symbol>, symbol_type:"auto")`
+    - Call `drupal-static:read_sync_config(config_name: <input.config_name>, pattern: <input.pattern>)`
 
 ## Failure Modes
 | Code | Trigger | Detection | Recovery | Terminal? |
 |------|---------|-----------|----------|-----------|
-| UNKNOWN_OPERATION | operation not in the 14-tool registry | Precondition check | Reject request | yes |
+| UNKNOWN_OPERATION | operation not in the 12-tool registry | Precondition check | Reject request | yes |
 | PARSE_ERROR | AST or YAML parser fails on a malformed source file | Tool error result | Report file path and skip, continue scan | no |
 | SYNC_CONFIG_NOT_FOUND | read_sync_config finds no match for config_name/pattern | Empty result set | Report empty result, not an error | no |
 | STATIC_SERVER_UNAVAILABLE | drupal-static MCP server unreachable | Tool call error | Retry once, then escalate to circuit-breaker | yes |

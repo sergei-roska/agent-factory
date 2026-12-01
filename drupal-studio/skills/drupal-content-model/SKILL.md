@@ -80,14 +80,14 @@ Activate this skill when:
    - Call `drupal-content:inspect_field_usage(entity_type_id: <input.entity_type_id>,
      bundle: <input.bundle>)`
 5. Inspect Full Reference Graph:
-   - Call `drupal-content:inspect_reference_graph()`
+   - Call `drupal-content:inspect_reference_graph(entity_type_id: <input.entity_type_id>)`
    - REASONING: filter the returned graph to the requested entity type per
      `<input.entity_type_id>` and `<input.bundle>`; when a scoped answer is wanted, prefer
      step 4 (`inspect_field_usage`) instead of filtering the full graph.
 6. Inspect Taxonomy Models:
    - Call `drupal-content:inspect_taxonomy_models()`
 7. Summarize Editorial Model:
-   - Call `drupal-content:summarize_editorial_model()`
+   - Call `drupal-content:summarize_editorial_model(entity_type_id: <input.entity_type_id>)`
 8. Dispatch by Operation:
    - REASONING: route to the step matching `<input.operation>` and return that step's result
      as `result`, with `reference_graph_filtered` set true only when step 5 applied a filter.

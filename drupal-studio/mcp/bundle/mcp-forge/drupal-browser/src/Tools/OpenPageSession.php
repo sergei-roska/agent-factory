@@ -24,6 +24,16 @@ class OpenPageSession {
         #[Schema(description: "Viewport height in pixels.")]
         ?int $height = 720
     ): array {
+        $parsed = parse_url($url);
+        $scheme = strtolower($parsed['scheme'] ?? '');
+        if ($scheme !== 'http' && $scheme !== 'https') {
+            return Envelope::error('INVALID_ARGUMENT', "Invalid URL scheme '{$scheme}': only http and https are permitted.", 'Use an http or https URL.', ['tool' => 'open_page_session']);
+        }
+        $host = strtolower($parsed['host'] ?? '');
+        if ($host === '169.254.169.254' || str_starts_with($host, '169.254.') || $host === 'metadata.google.internal') {
+            return Envelope::error('SECURITY_VIOLATION', 'Access to link-local metadata addresses is prohibited.', 'Target a valid project host.', ['tool' => 'open_page_session']);
+        }
+
         try {
             $res = $this->adapter->command('open_session', [
                 'url'        => $url,

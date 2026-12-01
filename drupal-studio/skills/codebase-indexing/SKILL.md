@@ -72,9 +72,9 @@ Activate this skill when:
 1. Start Indexing:
    - Call `local-memory-indexer:start_indexing(project_path: <input.project_path>)`
 2. Pause Indexing:
-   - Call `local-memory-indexer:pause_indexing(project_path: <input.project_path>)`
+   - Call `local-memory-indexer:pause_indexing(run_id: <run_id>)`
 3. Resume Indexing:
-   - Call `local-memory-indexer:resume_indexing(project_path: <input.project_path>)`
+   - Call `local-memory-indexer:resume_indexing(run_id: <run_id>)`
 4. Get Indexing Status:
    - Call `local-memory-indexer:get_indexing_status(project_path: <input.project_path>)`
 5. Doctor Index:

@@ -77,7 +77,7 @@ Activate this skill when:
 4. Analyze Config Impact:
    - Call `drupal-config:analyze_config_impact(config_name: <input.config_name>)`
 5. Diff Active vs Sync:
-   - Call `drupal-config:diff_active_vs_sync()`
+   - Call `drupal-config:diff_active_vs_sync(config_name: <input.config_name>)`
 6. Compute Gate Verdict:
    - REASONING: set gate_verdict = SAFE_TO_IMPORT only if drift step 2 shows no conflicting
      change and risk step 3 shows no unresolved high-risk item; otherwise BLOCKED.

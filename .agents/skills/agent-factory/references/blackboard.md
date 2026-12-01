@@ -6,6 +6,36 @@ Reference for `agent-factory` (`factory-conductor`). Loaded by SKILL.md at every
 
 All multi-agent communication occurs over MCP `agent-memory`. Subagent prompt context must never contain serialized file dumps. [grounded: sources/factory_conductor_skill_spec_prompt.md:L144]
 
+## Brainstorm Context Packet
+
+Before dispatching `B1` the conductor MUST store a complete brainstorm packet
+in the Blackboard. The pointer carries only its `memory_id`; specialists read
+the packet through `get_memory(memory_id)`.
+
+The packet MUST contain:
+
+```yaml
+run_type: brainstorm
+topic: ...
+brainstorm_method: inversion | constraint_injection | scamper | first_principles
+source_ref: absolute path or topic-only
+source_hash: sha256 or null
+source_memory_id: ...
+raw_user_delta: ...
+frozen_decisions: []
+current_candidates: []
+non_goals: []
+approved_sources: []
+candidate_schema_ref: references/brainstorming.md
+requested_output: candidates
+```
+
+When `source_ref` points to a file, the conductor MUST verify that the file is
+readable and store either its lossless content in the packet or a source
+excerpt sufficient for the current run plus the exact path and hash. The
+source is never silently replaced by a topic summary. `current_candidates`
+must include IDs and statuses so B1 cannot repeat or promote existing ideas.
+
 ## Pointer Dispatch Format
 
 ```json
@@ -21,6 +51,42 @@ All multi-agent communication occurs over MCP `agent-memory`. Subagent prompt co
 ```
 
 [grounded: sources/factory_conductor_skill_spec_prompt.md:L147-L155]
+
+## Dispatch Lifecycle and Cancellation Record
+
+The pointer record remains the only inter-agent work payload. The conductor stores execution
+control metadata separately in the same Blackboard record or in a linked dispatch record; raw
+file contents are never added to either record.
+
+Each dispatch observation MUST use this typed shape:
+
+```json
+{
+  "dispatch_id": "string",
+  "memory_id": "string",
+  "stage": "string",
+  "attempt": 0,
+  "status": "DISPATCHED|RUNNING|PASS|FAIL|WAIT_TIMEOUT|CANCEL_REQUESTED|CANCELLED|CANCEL_FAILED",
+  "verdict": "PASS|FAIL|null",
+  "dispatch_deadline_at": "RFC3339 timestamp",
+  "cancellation_deadline_at": "RFC3339 timestamp",
+  "observed_at": "RFC3339 timestamp",
+  "error_code": "string|null"
+}
+```
+
+`dispatch_deadline_at` and `cancellation_deadline_at` are supplied by the provider-native
+runtime. They are not selected or defaulted by the conductor. The conductor records
+`WAIT_TIMEOUT` as a failed current attempt, requests cancellation once, and records
+`CANCELLED` only after an acknowledgement. If the acknowledgement is not received by the
+cancellation deadline, the conductor invokes the configured supervisor reaping fallback. A retry
+is allowed only after cancellation or reaping is confirmed. An unconfirmed handle produces
+non-retrying `BLOCKED` and cannot be dispatched again.
+
+Late responses from a cancelled or reaped dispatch are tagged `status:obsolete` and are never
+authoritative. They cannot create a passing handoff, update the
+latest-attempt read rule, or authorize Compile & Persist. Timeout and confirmed cancellation
+consume one existing attempt and do not create an additional retry beyond `attempt:2`.
 
 ### Field Definitions
 

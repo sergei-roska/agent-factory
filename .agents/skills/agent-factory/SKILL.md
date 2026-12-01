@@ -1,27 +1,28 @@
 ---
 name: agent-factory
-description: "Master orchestration skill for factory-conductor: parses /factory (init|create|skill|prompt|review|spike) and /doc (<type>|brainstorm|review) commands, supports Fast-Path and full 6-stage DAG pipelines, enables Stage 4 on-the-fly micro-subagents, classifies subagents into 6 cognitive archetypes, allocates model tiers, drives Blackboard coordination with a 2-retry circuit breaker, and compiles artifacts only after passing Adversarial Audit."
+description: "Master orchestration skill for factory-conductor: parses /factory (init|create|skill|prompt|review|spike) and /doc (<type>|brainstorm|review) commands, supports Fast-Path and full 6-stage DAG pipelines, runs brainstorming through a dedicated divergence route, enables Stage 4 on-the-fly micro-subagents, classifies subagents into 7 cognitive archetypes, allocates model tiers, drives Blackboard coordination with a 2-retry circuit breaker, and compiles artifacts only after the route-specific quality gate passes."
 ---
 
 # Agent Factory (factory-conductor)
 
 Master orchestration skill for `factory-conductor`, the heuristic cognitive decision engine that coordinates a multi-agent workforce across agent synthesis, system audits, product architecture (PRD, Technical Specifications / TZ), prompt engineering, structured brainstorming, and rapid exploratory spikes. [grounded: sources/factory_conductor_skill_spec_prompt.md:L12] It does not rely on hardcoded agent names: it dynamically classifies any encountered subagent by archetype, allocates model tiers and reasoning depths, and synthesizes DAG execution pipelines. [grounded: sources/factory_conductor_skill_spec_prompt.md:L6]
 
-Detail tables, algorithms, and worked examples referenced below live in `references/roles.md`, `references/archetypes.md`, `references/model_policy.md`, `references/pipelines.md`, and `references/blackboard.md`. This file owns only the master runbook: intent parsing, workspace resolution, the execution loop, and the pre-write quality gate.
+Detail tables, algorithms, and worked examples referenced below live in `references/roles.md`, `references/archetypes.md`, `references/model_policy.md`, `references/pipelines.md`, `references/blackboard.md`, and `references/brainstorming.md`. This file owns only the master runbook: intent parsing, workspace resolution, the execution loop, and the pre-write quality gate.
 
 ## Decisions (frozen)
 
 - All multi-agent communication occurs over MCP `agent-memory` as pointer dispatches; subagent prompt context never contains serialized file dumps. [grounded: sources/factory_conductor_skill_spec_prompt.md:L144]
-- Standard command routes execute the full 6-stage universal pipeline (Stage 1 through Stage 6) by default.
+- Standard command routes execute the full 6-stage universal pipeline (Stage 1 through Stage 6) by default. The `brainstorm` command uses the dedicated divergence pipeline in `references/brainstorming.md`.
 - Fast-Path routing (`--fast-path` flag or tactical bounded fixes) bypasses Stages 1-3 (Sanitize & Ground, Model & Scope, Specify & Contract) and dispatches directly to Stage 4 (Synthesize & Assemble).
-- Non-negotiable Quality Gate Invariant: Stage 5 (Adversarial Audit / DoD verification by `executability-critic`) is NEVER skipped on any pipeline, including Fast-Path.
+- Non-negotiable Quality Gate Invariant: every route has a mandatory pre-write quality gate. Standard and Fast-Path routes use Stage 5 (`executability-critic`); the `brainstorm` route uses B4 Novelty and Coverage Gate. Neither gate may be skipped.
 - Stage 4 Micro-Workers: During Stage 4 (Synthesize & Assemble), the synthesizer is explicitly authorized to spawn transient on-the-fly micro-workers (`worker:search`, `worker:draft`, `worker:linter-fixer`) to decompose synthesis without polluting the macro DAG.
 - Exploratory Spikes (`/factory spike`): Rapid unconstrained prototyping in `<target_dir>/.agents/spikes/<name>/` before formal ingestion into the factory pipeline.
 - `--model pro|fast` (L83) is applied as an opaque override string that replaces the Model Selection Matrix tier lookup outright for every attempt of the invocation, rather than being mapped onto the four internal tier names `flash`/`pro`/`inherit`/`flash_lite` (L75-L80), since the source never reconciles the flag's two literals with the matrix's four tier names. [extrapolated: minimal non-inventive resolution; see `references/model_policy.md` and Open questions]
 - A stage whose `attempt:0` (or later) model tier is already `pro` (or `inherit` resolved to `pro`) holds at `pro` on any further retry, since no tier above `pro` is defined anywhere in the Model Selection Matrix. [extrapolated: absence of a higher tier forces a hold, not an invented tier]
 - Maximum retries per stage: 2, expressed as `attempt:0`, `attempt:1`, `attempt:2` (3 total dispatch attempts, 2 of which are retries). [grounded: sources/factory_conductor_skill_spec_prompt.md:L134]
 - On the third failing attempt (`attempt:2` FAIL) of any stage, the circuit breaker trips: status is set to `BLOCKED`, the pipeline pauses, and the exact blocker is reported to the user gateway. [grounded: sources/factory_conductor_skill_spec_prompt.md:L138]
-- Stage 5 (Adversarial Audit, `archetype:critic`) is the mandatory pre-write quality gate. It sits immediately before Compile & Persist in the pipeline order and Module 5 requires verification checklists before writing any file to disk. [grounded: sources/factory_conductor_skill_spec_prompt.md:L111-L114,L177] Gating the write on `verdict:PASS` specifically composes this ordering fact with the verdict/retry mechanics (a stage only advances on `verdict:PASS`, per the circuit breaker protocol). [grounded: sources/factory_conductor_skill_spec_prompt.md:L133-L138,L165]
+- Every dispatched stage uses provider-supplied `dispatch_deadline_at` and `cancellation_deadline_at` values. The conductor never invents a numeric timeout. A wait timeout is a FAIL for the current attempt and enters the existing 3-attempt circuit-breaker path; a cancellation that cannot be confirmed is a non-retrying BLOCKED infrastructure failure.
+- Every route has a mandatory pre-write quality gate. Standard and Fast-Path routes use Stage 5 Adversarial Audit. The `brainstorm` route uses B4 Novelty and Coverage Gate, which checks Candidate schema completeness, structural divergence, grounding labels, source references, and preservation of Open Questions. No route may write on a failed gate.
 - Authored output for this skill and its references is strictly English, ASCII-only punctuation (straight quotes, hyphens, literal `...`), with no em-dashes, en-dashes, typographic quotes, or ellipsis glyphs; instructions are deterministic (no "analyze thoroughly"-style vague language); deliverables are complete production content with no TODOs. [grounded: sources/factory_conductor_skill_spec_prompt.md:L184-L192]
 
 ## Trigger & Activation
@@ -64,6 +65,7 @@ Detail tables, algorithms, and worked examples referenced below live in `referen
     "output": { "type": "string", "minLength": 1 },
     "reqs": { "type": "string", "minLength": 1 },
     "topic": { "type": "string", "minLength": 1 },
+    "brainstorm_method": { "type": "string", "enum": ["inversion", "constraint_injection", "scamper", "first_principles"] },
     "model": { "type": "string", "enum": ["pro", "fast"] }
   },
   "allOf": [
@@ -79,7 +81,65 @@ Detail tables, algorithms, and worked examples referenced below live in `referen
 }
 ```
 
-Field grounding: `command`/`target_dir`/`profile` from `/agent init <target_dir> [--profile <core|full>]` [grounded: sources/factory_conductor_skill_spec_prompt.md:L118-L119]; `name`/`source`/`target_dir` (create) from L120-L121; `name`/`target`/`source`/`target_dir` (skill) from L122-L123; `target_path`/`mode`/`fix` from L124-L125; `doc_type`/`subject`/`source`/`output` (doc) from L126-L127; `name`/`reqs`/`output` (prompt) from L128-L129; `topic`/`source`/`output` (brainstorm) from L130-L131; `model` enum from L83.
+Field grounding: `command`/`target_dir`/`profile` from `/agent init <target_dir> [--profile <core|full>]` [grounded: sources/factory_conductor_skill_spec_prompt.md:L118-L119]; `name`/`source`/`target_dir` (create) from L120-L121; `name`/`target`/`source`/`target_dir` (skill) from L122-L123; `target_path`/`mode`/`fix` from L124-L125; `doc_type`/`subject`/`source`/`output` (doc) from L126-L127; `name`/`reqs`/`output` (prompt) from L128-L129; `topic`/`source`/`output` (brainstorm) from L130-L131; `brainstorm_method` is the controlled forcing-method extension defined in `references/brainstorming.md`; `model` enum from L83.
+
+## Dispatch Wait Contract
+
+The command input does not contain a fabricated timeout. The provider-native dispatch runtime
+MUST supply this execution context before the first dispatch:
+
+```json
+{
+  "dispatch_deadline_at": "RFC3339 timestamp",
+  "cancellation_deadline_at": "RFC3339 timestamp"
+}
+```
+
+Both values are required, are absolute provider-controlled deadlines, and are validated before
+dispatch. `cancellation_deadline_at` MUST be later than `dispatch_deadline_at`. The conductor
+does not choose a duration or substitute a default. If the runtime cannot supply valid values,
+the run is BLOCKED at preflight and no subagent is dispatched.
+
+For every pointer dispatch, the conductor records a typed dispatch observation in the Blackboard
+and retains the provider dispatch handle locally:
+
+```json
+{
+  "dispatch_id": "string",
+  "memory_id": "string",
+  "stage": "string",
+  "attempt": 0,
+  "status": "DISPATCHED|RUNNING|PASS|FAIL|WAIT_TIMEOUT|CANCEL_REQUESTED|CANCELLED|CANCEL_FAILED",
+  "verdict": "PASS|FAIL|null",
+  "observed_at": "RFC3339 timestamp",
+  "error_code": "string|null"
+}
+```
+
+The observation is PASS only when the provider reports a terminal response before
+`dispatch_deadline_at`, the response envelope validates, and the handoff payload contains a
+confirmed verdict. A dispatch acknowledgement, a non-empty handle, or an unobserved wait is not
+a PASS.
+
+When the deadline expires without a terminal response, the conductor MUST:
+
+1. Record `status:WAIT_TIMEOUT`, `verdict:FAIL`, and defect code `DISPATCH_WAIT_TIMEOUT` for the
+   current attempt in `agent-memory`.
+2. Invoke the provider-native cancellation operation once for the retained dispatch handle and
+   record `status:CANCEL_REQUESTED`.
+3. Wait only until `cancellation_deadline_at` for a cancellation acknowledgement or terminal
+   response. A confirmed cancellation records `status:CANCELLED` and consumes the current stage
+   attempt as `verdict:FAIL`.
+4. If cancellation is not confirmed, invoke the configured `supervisor-tree` reaping fallback.
+   If reaping is confirmed, consume the current attempt as FAIL and allow the normal retry path.
+   If reaping is not confirmed, return `BLOCKED` with `blocker.stage` set to the current stage and
+   `attempts_exhausted:false`; do not redispatch work that may still be running.
+5. Ignore any late response from a cancelled or reaped handle. Mark it `status:obsolete` in the Blackboard;
+   it cannot create an authoritative handoff or verdict:PASS.
+
+Timeout and confirmed cancellation consume one and only one existing stage attempt. They do not
+create hidden retries, extend a deadline, or change the maximum from `attempt:0`, `attempt:1`,
+and `attempt:2`. A timeout at `attempt:2` follows the existing circuit-breaker BLOCKED path.
 
 ## Execution Algorithm
 
@@ -92,7 +152,7 @@ Field grounding: `command`/`target_dir`/`profile` from `/agent init <target_dir>
    2. For each field required for reading (`source`, `reqs`, `target_path`), verify the resolved path exists and is readable. For each field required for writing (`target_dir`, `output`), verify its parent directory exists and is writable (creating the target file itself happens only in Step 7).
    3. IF any required-for-reading path is missing/unreadable, OR any required-for-writing parent is missing/not writable: set `status = "INPUT_INVALID"` and return the output object (Stop Condition 2). ELSE proceed to Step 3.
 3. **Preflight Checks** (Fail-Fast)
-   Verify runtime environment before creating any state. IF any check fails: set `status = "PREFLIGHT_FAILED"`, set `blocker = {check: <name>, detail: <reason>}`, and return the output object immediately (Stop Condition 2a). ELSE proceed to Step 4.
+   Verify runtime environment before creating any state. IF any check fails: set `status = "BLOCKED"`, set `task_id = null`, `stage_trace = []`, `output_paths = []`, `memory_pointers = []`, and set `blocker = {stage: "preflight", attempts_exhausted: false, defect_trace_memory_id: <internal-error id>}`; return the output object immediately (Stop Condition 2a). ELSE proceed to Step 4.
    1. **Blackboard probe**: attempt a minimal `store_memory` write to `agent-memory` with tag `preflight:probe` and immediately delete it (`delete_memory`). If the MCP server is unreachable, locked, or returns an error: fail with `check: "blackboard"`.
    2. **Subagent dispatch capability**: verify the runtime exposes a provider-native subagent invocation capability. If the current execution environment does not support delegating to sub-agents: fail with `check: "subagent_dispatch"`.
    3. **Target path structure**: for commands that write (`init`, `create`, `skill`, `prompt`, `doc`) verify that `target_dir` (resolved in Step 2) either already contains a valid `.agents/` directory, or that the parent directory is writable and the path does not point to a system root. Fail with `check: "target_path"` otherwise.
@@ -106,33 +166,38 @@ Field grounding: `command`/`target_dir`/`profile` from `/agent init <target_dir>
       - Launch unconstrained exploratory agent with goal instruction.
       - Generate prototype code/mockup and `SPIKE_SUMMARY.md`.
       - Return `status = "SUCCESS"` with output path to spike directory.
-   2. ELSE IF `fast_path == true`:
+   2. ELSE IF `command == "brainstorm"`:
+      - Build and persist the complete Brainstorm Context Packet defined in `references/blackboard.md`.
+      - Select the explicit `brainstorm_method`, or deterministically choose one from the iteration goal before dispatching B1.
+      - Select the route stages: `["brainstorm_frame", "divergent_ideation", "brainstorm_fidelity", "brainstorm_critique", "brainstorm_quality_gate"]`.
+      - Do not dispatch `contract-specifier` or `workflow-designer` on this route.
+   3. ELSE IF `fast_path == true`:
       - Record Stages 1-3 as SKIPPED in `stage_trace`:
         - Append `{stage: "sanitize_ground", archetype: null, secondary_archetype: null, attempt: 0, model_used: "n/a", verdict: "PASS", status: "SKIPPED", pro_validated: false}`.
         - Append `{stage: "model_scope", archetype: null, secondary_archetype: null, attempt: 0, model_used: "n/a", verdict: "PASS", status: "SKIPPED", pro_validated: false}`.
         - Append `{stage: "specify_contract", archetype: null, secondary_archetype: null, attempt: 0, model_used: "n/a", verdict: "PASS", status: "SKIPPED", pro_validated: false}`.
       - Select execution stages: `["synthesize_assemble", "adversarial_audit"]`.
-   3. ELSE:
+   4. ELSE:
       - Select the universal 6-stage lifecycle (Sanitize & Ground -> Model & Scope -> Specify & Contract -> Synthesize & Assemble -> Adversarial Audit -> Compile & Persist), per the Decisions section's command-route coverage rule and `references/pipelines.md`. [grounded: sources/factory_conductor_skill_spec_prompt.md:L96-L115]
 
 6. **Stage Execution Loop** (covers Stages 1-5; Stage 6 is Step 8)
-   For each stage `S` in the Step 5 execution list, in order:
+   For `brainstorm`, execute B0 `brainstorm_frame` locally before dispatching any specialist and append a PASS trace entry with `archetype: null`, `model_used: "n/a"`, and `pro_validated: false`. Execute B4 `brainstorm_quality_gate` locally after B3 and append its PASS or FAIL trace entry with the same conductor-owned fields. These stages validate and persist state but do not create pointer dispatches. Apply the bounded retry and defect logging rules to a failed B4 check without dispatching a substitute role. The dispatch loop below therefore covers only B1-B3 for brainstorm and Stages 1-5 for standard routes. For each dispatched stage `S` in order:
    1. Set `attempt = 0`.
    2. Classify the target subagent's archetype per `references/archetypes.md` and `references/roles.md`. Set `archetype` to the resulting primary archetype and `secondary_archetype` to the resulting secondary archetype if the classification heuristic assigned one, else `null`. [grounded: sources/factory_conductor_skill_spec_prompt.md:L63] Then select model tier and reasoning depth per `references/model_policy.md` (Model Selection Matrix, two-option tie-break, `--model` override, escalation-on-failure, and pro-tier-hold rules from the Decisions section), using `archetype` (the primary) for tiering. [extrapolated: see `references/archetypes.md`'s Deterministic Application Rule]
    3. Set `pro_validated = false`. IF the selected tier is `pro`: require the dispatched subagent to structure its response with `<scratchpad>`, `<decision_log>`, `<handoff_payload>` per `references/model_policy.md`. [grounded: sources/factory_conductor_skill_spec_prompt.md:L85-L88]
-   4. Dispatch: write a pointer-dispatch object (`task_id`, `memory_id`, `caller_role: "factory-conductor"`, `target_role`, `action_mode`, `target_dir`, and optional `assigned_skills`) to `agent-memory`, per the pointer dispatch format in `references/blackboard.md`. Conductor resolves authorized skills for `target_role` per the Role-Based Skill Access Control Matrix in `references/roles.md` and passes them via `assigned_skills` so the target subagent loads only relevant skills Just-in-Time.
+   4. Dispatch: validate the provider-supplied `dispatch_deadline_at` and `cancellation_deadline_at`, retain the provider dispatch handle, and write a pointer-dispatch object (`task_id`, `memory_id`, `caller_role: "factory-conductor"`, `target_role`, `action_mode`, `target_dir`, and optional `assigned_skills`) to `agent-memory`, per the pointer dispatch format in `references/blackboard.md`. Conductor resolves authorized skills for `target_role` per the Role-Based Skill Access Control Matrix in `references/roles.md` and passes them via `assigned_skills` so the target subagent loads only relevant skills Just-in-Time. The deadline metadata is execution control data, not a serialized file dump.
       - Stage 4 Micro-Worker Authorization: When `S == "synthesize_assemble"`, target role (`workflow-designer` or domain specialist) is explicitly authorized to spawn transient on-the-fly micro-workers (`worker:search`, `worker:draft`, `worker:linter-fixer`) to decompose synthesis without polluting the macro DAG. Micro-worker outputs consolidate into the synthesizer's final handoff pointer.
-   5. Await the subagent's returned `verdict:PASS` or `verdict:FAIL`. IF the selected tier was `pro`: run `references/model_policy.md`'s validation procedure and set `pro_validated = true` if it completed (regardless of PASS/FAIL outcome, since `pro_validated` records that the check ran, not that it passes); a validation failure is treated as `verdict:FAIL` regardless of the payload's claimed verdict. Once the verdict is determined, persist a stage-level handoff record per the following two-step sequence (see `references/blackboard.md` Handoff Conflict Resolution for full protocol):
+   5. Await the subagent's returned `verdict:PASS` or `verdict:FAIL` only until `dispatch_deadline_at`, using the typed dispatch observation and cancellation procedure in the Dispatch Wait Contract. IF the selected tier was `pro`: run `references/model_policy.md`'s validation procedure and set `pro_validated = true` if it completed (regardless of PASS/FAIL outcome, since `pro_validated` records that the check ran, not that it passes); a validation failure is treated as `verdict:FAIL` regardless of the payload's claimed verdict. Once the verdict is determined, persist a stage-level handoff record per the following two-step sequence (see `references/blackboard.md` Handoff Conflict Resolution for full protocol):
       - IF `attempt > 0`: first call `search_memories(tags=["handoff", "wi:<task_id>", "stage:<S>"])`, identify the non-obsolete record with the highest prior `attempt` value as `prev_memory_id`, then call `update_memory(memory_id=prev_memory_id, tags=[...its existing tags..., "status:obsolete"])` to retract it. IF this `update_memory` call fails: treat the failure as a `verdict:FAIL` for the current attempt and route through the circuit-breaker retry logic in Step 6.7 without writing the new record.
       - Write the new handoff record to `agent-memory` tagged `handoff`, `role:<name>`, `archetype:<type>` (one tag per archetype in `{archetype, secondary_archetype}` that is non-null), `wi:<task_id>`, `stage:<S>`, `attempt:<n>`, `verdict:PASS`/`verdict:FAIL`, `scope:<context>`, per `references/blackboard.md`. For retry records (`attempt > 0`) include `supersedes:<prev_memory_id>` in the record content. [grounded: sources/factory_conductor_skill_spec_prompt.md:L158-L166; `stage:<S>` tag and retract-then-supersede sequence are [extrapolated]: mechanically required for the Handoff Conflict Resolution read rule in `references/blackboard.md`]
       Append `{stage: S, archetype, secondary_archetype, attempt, model_used, verdict, pro_validated}` to `stage_trace`.
    6. IF `verdict == PASS`: advance to the next stage in the Step 5 list, or to Step 7 if `S` was the last stage.
-   7. IF `verdict == FAIL`: log the defect trace to `agent-memory`. [grounded: sources/factory_conductor_skill_spec_prompt.md:L136]
-      - IF `attempt < 2`: set `attempt = attempt + 1`, re-dispatch `S` with the defect pointer attached [grounded: sources/factory_conductor_skill_spec_prompt.md:L137], go to 6.2.
+   7. IF `verdict == FAIL`: log the defect trace to `agent-memory`. [grounded: sources/factory_conductor_skill_spec_prompt.md:L136] A `WAIT_TIMEOUT` or confirmed `CANCELLED` observation is a normal FAIL for this same attempt and follows this branch; a cancellation that cannot be confirmed follows the non-retrying BLOCKED recovery in the Dispatch Wait Contract.
+      - IF `attempt < 2`: set `attempt = attempt + 1`, re-dispatch `S` with the defect pointer attached [grounded: sources/factory_conductor_skill_spec_prompt.md:L137], go to 6.2. Re-dispatch is permitted only after the prior handle is cancelled or reaped.
       - ELSE (this FAIL is at `attempt == 2`): set `status = "BLOCKED"`, set `blocker = {stage: S, attempts_exhausted: true, defect_trace_memory_id: <last logged id>}`. Before returning, apply the Pipeline-State Record Protocol terminal transition: retract all non-obsolete `pipeline-state` records for this `wi:<task_id>` (see `references/blackboard.md`) and write a final `pipeline-state` record tagged `[pipeline-state, wi:<task_id>, status:blocked]`; then call `update_memory(memory_id=root_work_item_memory_id, tags=[...existing tags..., "status:blocked"])` to stamp the root entry. If these calls fail, log the failure to `agent-memory` but do not alter the BLOCKED return. [extrapolated: extends Stop Condition 3 with the terminal-state controller flush mandated by `references/blackboard.md` Pipeline-State Record Protocol and Work-Item Terminal-State Protocol] Return the output object (Stop Condition 3).
 7. **Quality Gate** [grounded: sources/factory_conductor_skill_spec_prompt.md:L177]
-   1. Stage 5 (Adversarial Audit / DoD, `archetype:critic`), executed inside Step 6, is the pre-write quality-gate checklist: it runs immediately before Compile & Persist. [grounded: sources/factory_conductor_skill_spec_prompt.md:L111-L114]
-   2. No file write is authorized unless the `stage_trace` entry for Stage 5 recorded `verdict:PASS`. The only way to reach Step 8 is via a PASS at every prior stage including Stage 5, since any FAIL path already returned at Stop Condition 3. Proceed to Step 8.
+   1. For standard and Fast-Path routes, Stage 5 (Adversarial Audit / DoD, `archetype:critic`) is the pre-write quality gate. For `brainstorm`, B4 `brainstorm_quality_gate` is the deterministic Candidate novelty and source-coverage gate defined in `references/brainstorming.md`.
+   2. No file write is authorized unless the route-specific quality gate recorded `verdict:PASS`. A brainstorm gate PASS requires at least 3 new valid Candidates, distinct divergence axes, source coverage, preserved Open Questions, and no unapproved promotion into Decisions.
 8. **Compile & Persist (Stage 6)** [grounded: sources/factory_conductor_skill_spec_prompt.md:L114]
    1. Write the final artifact(s) to the resolved workspace path(s) from Step 2 (`target_dir` and/or `output`). IF this write fails (e.g. disk error, permission revoked since Step 2.2's check): set `status = "BLOCKED"`, set `blocker = {stage: "compile_persist", attempts_exhausted: false, defect_trace_memory_id: <internal-error id logged to agent-memory>}`, return the output object (Stop Condition 4). [extrapolated: the source defines the retry/BLOCKED mechanism only for stage verdict failures (L133-L138); a post-Stage-5 write failure is not itself a stage verdict and is not retriable, so it is treated as a second, non-retrying route to `BLOCKED`, distinguished from the circuit-breaker route by `attempts_exhausted: false`]
    2. Write a final Blackboard entry tagged `handoff` recording completion. [extrapolated: L160 defines `handoff` as "Output delivered by any subagent"; Stage 6 is performed by factory-conductor itself, not a subagent (L114), so applying `handoff` to the Conductor's own completion entry stretches the literal definition rather than restating it verbatim] IF this write fails: apply the same Stop Condition 4 handling as 7.1.
@@ -161,9 +226,9 @@ Field grounding: `command`/`target_dir`/`profile` from `/agent init <target_dir>
         "type": "object",
         "required": ["stage", "archetype", "secondary_archetype", "attempt", "model_used", "verdict", "pro_validated"],
         "properties": {
-          "stage": { "type": "string", "enum": ["sanitize_ground", "model_scope", "specify_contract", "synthesize_assemble", "adversarial_audit", "compile_persist"] },
-          "archetype": { "type": ["string", "null"], "enum": ["censor", "modeler", "specifier", "synthesizer", "critic", "executor", null] },
-          "secondary_archetype": { "type": ["string", "null"], "enum": ["censor", "modeler", "specifier", "synthesizer", "critic", "executor", null] },
+          "stage": { "type": "string", "enum": ["brainstorm_frame", "divergent_ideation", "brainstorm_fidelity", "brainstorm_critique", "brainstorm_quality_gate", "sanitize_ground", "model_scope", "specify_contract", "synthesize_assemble", "adversarial_audit", "compile_persist"] },
+          "archetype": { "type": ["string", "null"], "enum": ["censor", "modeler", "creative", "specifier", "synthesizer", "critic", "executor", null] },
+          "secondary_archetype": { "type": ["string", "null"], "enum": ["censor", "modeler", "creative", "specifier", "synthesizer", "critic", "executor", null] },
           "attempt": { "type": "integer", "minimum": 0, "maximum": 2 },
           "model_used": { "type": "string" },
           "verdict": { "type": "string", "enum": ["PASS", "FAIL"] },
@@ -205,7 +270,7 @@ Field grounding: `command`/`target_dir`/`profile` from `/agent init <target_dir>
 }
 ```
 
-Grounding: `stage` enum from the 6-stage pipeline [grounded: sources/factory_conductor_skill_spec_prompt.md:L96-L115]; `archetype`/`secondary_archetype` enum values from the 6 archetypes [grounded: sources/factory_conductor_skill_spec_prompt.md:L35-L57], `null` for `compile_persist` entries because Stage 6 carries no `archetype:*` tag [grounded: sources/factory_conductor_skill_spec_prompt.md:L114] and `secondary_archetype` itself is `[extrapolated: L63's dual-assignment outcome, surfaced as a caller-visible field so it is mechanically checkable rather than only an internal Blackboard tag]`; `attempt` range 0-2 from "Maximum retries per stage: 2" [grounded: sources/factory_conductor_skill_spec_prompt.md:L134]; `verdict` enum from L165; `pro_validated` is `[extrapolated: makes the DoD's tag-validation requirement checkable from the output object alone; the source mandates the validation act (L85-L88) but defines no reporting field for it]`; `status: BLOCKED`/`blocker` from L138, extended with `attempts_exhausted: false` for the non-retrying write-failure and self-verification-failure routes added in Execution Algorithm Steps 7.1/7.2/8.1 `[extrapolated: source only defines the circuit-breaker route to BLOCKED; the write-failure and self-verification routes are this skill's own non-inventive fallback, reusing the existing enum value instead of adding a 4th]`; `memory_pointers` item shape from the pointer dispatch example L147-L155. `status: SUCCESS` names the positive terminal outcome of Stage 6 (Compile & Persist, L114) opposite of BLOCKED; no literal source string names it. `status: INPUT_INVALID` is `[extrapolated: Module 5 mandates deterministic Intent Parsing (L174) and Workspace Resolution (L175) rules; a rule is not testable unless malformed input has a defined, reachable halt outcome; no literal source status name exists for this case]`. The `allOf` conditional keeps `task_id`/`stage_trace` unrequired (and, for `INPUT_INVALID`, fixed to `null`/empty) when the algorithm halts before Task Initialization (Steps 1.3, 2.3), so an `INPUT_INVALID` return is always schema-valid rather than failing its own Output Schema. `[extrapolated: mechanical fix ensuring the schema matches what Steps 1.3/2.3 actually produce]` Reachability: `INPUT_INVALID` from Execution Algorithm Steps 1.3 and 2.3; `BLOCKED` from Step 5.7's else-branch (circuit breaker, `attempts_exhausted: true`) and from Steps 7.1/7.2/8.1's failure branches (non-retrying, `attempts_exhausted: false`); `SUCCESS` from Step 7.4. No other status values exist.
+Grounding: `stage` enum includes the route-specific brainstorm stages and the universal 6-stage pipeline [grounded: sources/factory_conductor_skill_spec_prompt.md:L96-L115; brainstorm extension defined in `references/brainstorming.md`]; `archetype`/`secondary_archetype` enum values include the 7 archetypes [grounded: sources/factory_conductor_skill_spec_prompt.md:L35-L57; creative extension defined in `references/archetypes.md`], `null` for `compile_persist` entries because Stage 6 carries no `archetype:*` tag [grounded: sources/factory_conductor_skill_spec_prompt.md:L114] and `secondary_archetype` itself is `[extrapolated: L63's dual-assignment outcome, surfaced as a caller-visible field so it is mechanically checkable rather than only an internal Blackboard tag]`; `attempt` range 0-2 from "Maximum retries per stage: 2" [grounded: sources/factory_conductor_skill_spec_prompt.md:L134]; `verdict` enum from L165; `pro_validated` is `[extrapolated: makes the DoD's tag-validation requirement checkable from the output object alone; the source mandates the validation act (L85-L88) but defines no reporting field for it]`; `status: BLOCKED`/`blocker` from L138, extended with `attempts_exhausted: false` for the non-retrying write-failure and self-verification-failure routes added in Execution Algorithm Steps 7.1/7.2/8.1 `[extrapolated: source only defines the circuit-breaker route to BLOCKED; the write-failure and self-verification routes are this skill's own non-inventive fallback, reusing the existing enum value instead of adding a 4th]`; `memory_pointers` item shape from the pointer dispatch example L147-L155. `status: SUCCESS` names the positive terminal outcome of Stage 6 (Compile & Persist, L114) opposite of BLOCKED; no literal source string names it. `status: INPUT_INVALID` is `[extrapolated: Module 5 mandates deterministic Intent Parsing (L174) and Workspace Resolution (L175) rules; a rule is not testable unless malformed input has a defined, reachable halt outcome; no literal source status name exists for this case]`. The `allOf` conditional keeps `task_id`/`stage_trace` unrequired (and, for `INPUT_INVALID`, fixed to `null`/empty) when the algorithm halts before Task Initialization (Steps 1.3, 2.3), so an `INPUT_INVALID` return is always schema-valid rather than failing its own Output Schema. `[extrapolated: mechanical fix ensuring the schema matches what Steps 1.3/2.3 actually produce]` Reachability: `INPUT_INVALID` from Execution Algorithm Steps 1.3 and 2.3; `BLOCKED` from Step 5.7's else-branch (circuit breaker, `attempts_exhausted: true`) and from Steps 7.1/7.2/8.1's failure branches (non-retrying, `attempts_exhausted: false`); `SUCCESS` from Step 7.4. No other status values exist.
 
 ## Edge Cases & Failure Modes
 
@@ -218,6 +283,8 @@ Grounding: `stage` enum from the 6-stage pipeline [grounded: sources/factory_con
 7. The constructed output object fails self-validation against the Output Schema (Step 8.1): this is an implementation defect in the conductor itself, not a new status value; return the fixed `status = "BLOCKED"` fallback object defined in Step 8.1 (`blocker.stage = "self_verification"`, `attempts_exhausted: false`) instead of a non-conforming object, without a second self-validation attempt.
 8. Stage 5 passed but the Step 7.1 file write or Step 7.2 final Blackboard write fails (e.g. a disk or permissions error after Step 2.2's earlier writability check): return `status = "BLOCKED"` with `blocker.stage = "compile_persist"`, `attempts_exhausted: false`, per Step 7.1/7.2. This is not retried, since the circuit breaker's retry mechanism (L133-L138) applies only to stage verdict failures, not to the terminal write step.
 9. The `update_memory` retraction call in Step 6.5 fails (MCP error, network, or permission issue): do NOT write the new handoff record; treat the failure as `verdict:FAIL` for the current attempt and route through the circuit-breaker retry logic (Step 6.7). If all three attempts (attempt:0, 1, 2) fail due to retraction errors, the circuit breaker trips with `status = "BLOCKED"` and `blocker.stage = S`. This ensures that a partially-completed retraction never leaves two simultaneously active non-obsolete records for the same (wi, stage) pair. [extrapolated: extends the existing BLOCKED/circuit-breaker mechanism to the retract-then-supersede write protocol in references/blackboard.md]
+10. A dispatched subagent reaches `dispatch_deadline_at` without a terminal response: record `WAIT_TIMEOUT` as FAIL, request provider-native cancellation once, and wait only to `cancellation_deadline_at`. A confirmed cancellation consumes the current attempt and uses the normal retry path; an unconfirmed cancellation requires the supervisor-tree reaping fallback and otherwise returns non-retrying BLOCKED. No late response can become PASS.
+11. The provider runtime omits, rejects, or cannot compare the configured deadlines: fail preflight as BLOCKED with `blocker.stage = "preflight"`; do not dispatch and do not invent a duration.
 
 ## Definition of Done (DoD)
 
@@ -227,10 +294,16 @@ Grounding: `stage` enum from the 6-stage pipeline [grounded: sources/factory_con
 - [ ] `status: BLOCKED` is returned if and only if `blocker` is non-null; `blocker.attempts_exhausted == true` marks the circuit-breaker route (some stage's `attempt:2` recorded `verdict:FAIL`), `blocker.attempts_exhausted == false` marks the non-retrying write-failure or self-verification-failure route.
 - [ ] `status: SUCCESS` is returned if and only if `stage_trace`'s last entry is `{stage: "compile_persist", verdict: "PASS"}` and `output_paths` is non-empty.
 - [ ] `status: INPUT_INVALID` is returned if and only if Step 1.3 or Step 2.3 halted before Task Initialization; in that case `task_id` is `null` and `stage_trace` is empty, matching the Output Schema's conditional requirement.
+- [ ] A preflight BLOCKED return before Task Initialization has `task_id:null`, an empty `stage_trace`, empty `output_paths`, and empty `memory_pointers`, so it validates against the Output Schema.
 - [ ] Every `stage_trace` entry for a stage dispatched at `pro` tier has `pro_validated: true`.
-- [ ] No file was written to `target_dir`/`output` unless Stage 5 (Adversarial Audit) recorded `verdict:PASS`.
+- [ ] No file was written to `target_dir`/`output` unless the route-specific final gate recorded `verdict:PASS`: Stage 5 for standard/Fast-Path routes or B4 `brainstorm_quality_gate` for brainstorm.
+- [ ] Every dispatch has valid provider-supplied `dispatch_deadline_at` and `cancellation_deadline_at` values; no conductor-chosen numeric timeout is used.
+- [ ] A wait timeout or confirmed cancellation records exactly one FAIL for the current attempt and never produces a PASS from a late response.
+- [ ] A cancellation is confirmed or the dispatch handle is reaped before a retry; an unconfirmed handle returns non-retrying BLOCKED and is not duplicated.
 - [ ] On `status: SUCCESS`: exactly one non-obsolete `pipeline-state` record exists in `agent-memory` for this `wi:<task_id>`, tagged `status:success`; the root `work-item` entry carries tag `status:success`.
 - [ ] On `status: BLOCKED`: exactly one non-obsolete `pipeline-state` record exists in `agent-memory` for this `wi:<task_id>`, tagged `status:blocked`; the root `work-item` entry carries tag `status:blocked`.
+- [ ] On a successful `brainstorm` run: the final artifact contains at least 3 new Candidate blocks with unique IDs, methods, deltas, divergence axes, source references, grounding labels, and status `proposed`.
+- [ ] On a successful `brainstorm` run: no Candidate is promoted into Decisions or committed scope, and Open Questions are preserved.
 
 ## Candidates
 
@@ -241,9 +314,9 @@ Grounding: `stage` enum from the 6-stage pipeline [grounded: sources/factory_con
 ## Open questions
 
 1. `--model pro|fast` (L83) vocabulary does not map cleanly onto the four internal tier names `flash`/`pro`/`inherit`/`flash_lite` used by the Model Selection Matrix (L75-L80); the source never reconciles this. This skill treats the flag as an opaque override rather than inventing a name-to-name mapping (see Decisions); a maintainer ruling would let a mapping be encoded with confidence instead.
-2. Whether any of the command routes is intended to enter the 6-stage DAG below Stage 1, or skip a stage entirely (e.g. `/factory review` running only Stage 5), is not stated in the source beyond `/factory create`'s explicit "Full 6-stage synthesis" (L121). This skill currently runs the full pipeline for all routes (see Decisions); this is the most literal reading of the "every ... task" universal-pattern language (L96-L97) but is not itself confirmed per-route.
+2. Whether any non-brainstorm command route is intended to enter the 6-stage DAG below Stage 1, or skip a stage entirely (e.g. `/factory review` running only Stage 5), is not stated in the source beyond `/factory create`'s explicit "Full 6-stage synthesis" (L121). Standard routes currently use the full pipeline; brainstorm is the explicit divergence-route exception.
 3. No default is stated for `/factory init`'s `--profile` flag (L118); the Input Contract leaves it optional with no default rather than inventing one.
 4. `--profile <core|full>` and `--mode <fidelity|executability|all>`/`--fix` name enum values with no stated behavioral definition beyond the labels themselves (L118, L124); behavior for each value is not specified in the source.
 5. The source's own worked pointer-dispatch example (L147-L155) and tagging schema (L158-L166) provide no ID-generation rule for `task_id`/`memory_id` beyond one literal shape each; sequencing/uniqueness is left to the `agent-memory` MCP implementation.
 6. `inherit` (used for `modeler`/`specifier`/`synthesizer` tier rows, L76-L78) is resolved in `references/model_policy.md` as "the invoking context's own model tier" by the literal dictionary sense of the word; the source does not itself define this term.
-7. Step 5.5's "Await the subagent's returned verdict" defines no timeout or hang-detection behavior; the source is silent on this and this skill does not invent one, since a fabricated timeout duration or retry-vs-abort rule would not be grounded and would affect the circuit breaker's attempt counting. A maintainer ruling is needed before an autonomous, unattended run can be guaranteed to terminate if a dispatched subagent never responds.
+7. The source does not define a numeric timeout or hang-detection duration. This skill therefore requires provider-supplied `dispatch_deadline_at` and `cancellation_deadline_at` values, uses them as bounded execution controls, and preserves the existing attempt counting without inventing a duration.

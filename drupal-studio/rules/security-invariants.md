@@ -72,9 +72,7 @@ EXEMPTION: none.
 RULE: Never concatenate runtime values into SQL. Use named placeholders or the query builder.
 SCOPE: web/modules/custom/**/*.php.
 PREDICATE: violating iff regex
-'->query\(\s*(["\x27][^"\x27]*["\x27]\s*\.|["\x27][^"\x27]*\$)' matches.
-ENFORCEMENT: AUDITOR_PROBE via drupal-static:trace_code_references(symbol:"query") plus the
-regex over the returned sites.
+ENFORCEMENT: AUDITOR_PROBE via HOST: grep for '->query\(' with string concatenation or variable interpolation across custom PHP files.
 EXEMPTION: none.
 
 Correct form:

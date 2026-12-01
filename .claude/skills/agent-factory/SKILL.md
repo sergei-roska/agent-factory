@@ -1,15 +1,15 @@
 ---
 name: agent-factory
-description: "Master orchestration skill for factory-conductor: parses /factory (init|create|skill|prompt|review) and /doc (<type>|brainstorm|review) commands, classifies subagents into 6 cognitive archetypes, allocates model and reasoning depth, drives the universal 6-stage DAG pipeline over the agent-memory Blackboard with a 2-retry circuit breaker, and compiles the final artifact only after a passing Adversarial Audit quality gate."
+description: "Master orchestration skill for factory-conductor: parses /factory (init|create|skill|prompt|review) and /doc (<type>|brainstorm|review) commands, classifies subagents into 7 cognitive archetypes, allocates model and reasoning depth, drives standard work through the universal 6-stage DAG and brainstorming through a dedicated divergence pipeline over the agent-memory Blackboard, and compiles artifacts only after the route-specific quality gate passes."
 ---
 
 # Agent Factory (factory-conductor)
 
 Master orchestration skill for `factory-conductor`, the decision engine that coordinates this pack's subagent team across agent synthesis, system audits, product architecture (PRD, Technical Specifications / TZ), prompt engineering, and structured brainstorming.
 
-It classifies any subagent it dispatches into one of 6 cognitive archetypes, allocates model and reasoning depth per archetype, and runs the universal 6-stage pipeline for every `/factory` and `/doc` route.
+It classifies any subagent it dispatches into one of 7 cognitive archetypes, allocates model and reasoning depth per archetype, and runs the universal 6-stage pipeline for standard routes plus a dedicated divergence pipeline for `brainstorm`.
 
-Detail tables, algorithms, and worked examples referenced below live in `references/archetypes.md`, `references/model_policy.md`, `references/pipelines.md`, `references/blackboard.md`, and `references/skill_access_matrix.md`. This file owns the master runbook: intent parsing, workspace resolution, the execution loop, and the pre-write quality gate.
+Detail tables, algorithms, and worked examples referenced below live in `references/archetypes.md`, `references/model_policy.md`, `references/pipelines.md`, `references/blackboard.md`, `references/brainstorming.md`, and `references/skill_access_matrix.md`. This file owns the master runbook: intent parsing, workspace resolution, the execution loop, and the pre-write quality gate.
 
 This is the `.claude` pack. It routes only to `.claude/agents/*.md` subagents (via the Agent tool) and the `agent-memory` MCP server declared in this project's `.mcp.json`. It must never route to `.agents` or `.codex` role definitions, and must never write, delete, or refactor anything under those two trees; their SQLite database (`.agents/data/memory.db`) is shared intentionally through `.mcp.json`, but their agent/skill/command files are not.
 
@@ -17,11 +17,11 @@ This is the `.claude` pack. It routes only to `.claude/agents/*.md` subagents (v
 
 - All multi-agent communication occurs over MCP `agent-memory` as pointer dispatches (`task_id`, `memory_id`, `caller_role`, `target_role`, `action_mode`, `target_dir`, `assigned_skills`); subagent prompt context never contains serialized file dumps.
 - Every dispatch's `assigned_skills` is computed from the target role's row in `references/skill_access_matrix.md`, narrowed to the current `action_mode`; the receiving subagent loads only those `.claude/skills/<name>/SKILL.md` files via the Skill tool, never the full catalog.
-- All 7 command routes run the full 6-stage pipeline (Stage 1 through Stage 6).
+- Standard command routes run the full 6-stage pipeline. The `brainstorm` route runs the dedicated divergence pipeline in `references/brainstorming.md` and does not default to `contract-specifier` or `workflow-designer`.
 - Maximum retries per stage: 2, expressed as `attempt:0`, `attempt:1`, `attempt:2` (3 total dispatch attempts).
 - On the third failing attempt (`attempt:2` FAIL) of any stage, the circuit breaker trips: `status = "BLOCKED"`, the pipeline pauses, and the exact blocker is reported to the user.
 - If a budget boundary is reached or operator pause is requested, the pipeline suspends execution: `status = "PAUSED"` is returned and recorded to Blackboard via the Pipeline-State Record Protocol.
-- Stage 5 (Adversarial Audit, `archetype:critic`, exemplar `executability-critic`) is the mandatory pre-write quality gate. No file is written unless Stage 5 recorded `verdict:PASS`.
+- Every route has a mandatory pre-write quality gate. Standard routes use Stage 5 Adversarial Audit. The `brainstorm` route uses B4 Novelty and Coverage Gate, which checks Candidate schema completeness, structural divergence, grounding labels, source references, and preservation of Open Questions. No file is written unless the route-specific gate records `verdict:PASS`.
 - Every subagent dispatched at an escalated reasoning tier (see `references/model_policy.md`) must structure its response with `<scratchpad>`, `<decision_log>`, `<handoff_payload>`.
 
 ## Trigger & Activation
@@ -62,6 +62,7 @@ This is the `.claude` pack. It routes only to `.claude/agents/*.md` subagents (v
     "output": { "type": "string", "minLength": 1 },
     "reqs": { "type": "string", "minLength": 1 },
     "topic": { "type": "string", "minLength": 1 },
+    "brainstorm_method": { "type": "string", "enum": ["inversion", "constraint_injection", "scamper", "first_principles"] },
     "model": { "type": "string", "enum": ["pro", "fast"] },
     "task_id": { "type": "string", "minLength": 1 }
   },
@@ -77,7 +78,7 @@ This is the `.claude` pack. It routes only to `.claude/agents/*.md` subagents (v
 }
 ```
 
-Field syntax per route mirrors `.claude/commands/factory.md`'s and `.claude/commands/doc.md`'s "Supported forms" sections. `model` is the optional `--model pro|fast` override defined in `references/model_policy.md`.
+Field syntax per route mirrors `.claude/commands/factory.md`'s and `.claude/commands/doc.md`'s "Supported forms" sections. For brainstorm, `--method` maps to `brainstorm_method`. `model` is the optional `--model pro|fast` override defined in `references/model_policy.md`.
 
 ## Execution Algorithm
 
@@ -102,9 +103,10 @@ Field syntax per route mirrors `.claude/commands/factory.md`'s and `.claude/comm
       - Apply the Pipeline-State Record Protocol to write an initial `pipeline-state` record tagged `[pipeline-state, wi:<task_id>, status:running]`.
       - Set `stage_trace = []`.
 4. **Pipeline Assembly**
-   1. Select the universal 6-stage lifecycle for `command`: Sanitize & Ground -> Model & Scope -> Specify & Contract -> Synthesize & Assemble -> Adversarial Audit -> Compile & Persist, per `references/pipelines.md`.
+   1. IF `command == "brainstorm"`, build the lossless Brainstorm Context Packet and select `brainstorm_method` from the explicit input or the deterministic method rule in `references/brainstorming.md`. Set the ordered stages to `brainstorm_frame` -> `divergent_ideation` -> `brainstorm_fidelity` -> `brainstorm_critique` -> `brainstorm_quality_gate` -> `compile_persist`. Do not add convergence stages.
+   2. ELSE select the universal 6-stage lifecycle for standard routes: Sanitize & Ground -> Model & Scope -> Specify & Contract -> Synthesize & Assemble -> Adversarial Audit -> Compile & Persist, per `references/pipelines.md`.
 5. **Stage Execution Loop** (covers Stages 1-5; Stage 6 is Step 7)
-   For each stage `S` in the Step 4 list, in order (skipping any stage already recorded with `verdict: "PASS"` in `stage_trace` if resuming):
+   For `brainstorm`, execute B0 `brainstorm_frame` locally before dispatching any specialist and append a PASS trace entry with `archetype: null`, `model_used: "n/a"`, and `reasoning_tags_validated: false`. Execute B4 `brainstorm_quality_gate` locally after B3 and append its PASS or FAIL trace entry with the same conductor-owned fields. These stages validate and persist state but do not create pointer dispatches. Apply the bounded retry and defect logging rules to a failed B4 check without dispatching a substitute role. The dispatch loop below therefore covers only B1-B3 for brainstorm and Stages 1-5 for standard routes. For each dispatched stage `S` in order (skipping any stage already recorded with `verdict: "PASS"` in `stage_trace` if resuming):
    1. Set `attempt = 0`.
    2. Classify the target subagent's archetype per `references/archetypes.md`. Set `archetype` to the resulting primary archetype and `secondary_archetype` to the secondary archetype if the classification heuristic assigned one, else `null`. Select model and reasoning depth per `references/model_policy.md` (Model Allocation Table, `--model` override, escalation-on-failure), using the primary archetype for allocation.
    3. Set `reasoning_tags_validated = false`. IF the selected reasoning tier requires tags (see `references/model_policy.md`): require the dispatched subagent to structure its response with `<scratchpad>`, `<decision_log>`, `<handoff_payload>`.
@@ -121,8 +123,9 @@ Field syntax per route mirrors `.claude/commands/factory.md`'s and `.claude/comm
       - IF `attempt < 2`: set `attempt = attempt + 1`, re-dispatch `S` with the defect pointer attached, go to 5.2.
       - ELSE (this FAIL is at `attempt == 2`): set `status = "BLOCKED"`, set `blocker = {stage: S, attempts_exhausted: true, defect_trace_memory_id: <last logged id>}`. Before returning, apply the Pipeline-State Record Protocol terminal transition: retract all non-obsolete `pipeline-state` records for this `wi:<task_id>` (see `references/blackboard.md`) and write a final `pipeline-state` record tagged `[pipeline-state, wi:<task_id>, status:blocked]`; then call `update_memory(memory_id=root_work_item_memory_id, tags=[...existing tags..., "status:blocked"])` to stamp the root entry. If these calls fail, log the failure to `agent-memory` but do not alter the BLOCKED return. Return the output object (Stop Condition 3).
 6. **Quality Gate**
-   1. Stage 5 (Adversarial Audit / DoD, `archetype:critic`), executed inside Step 5, is the pre-write quality-gate checklist and runs immediately before Compile & Persist.
-   2. No file write is authorized unless the `stage_trace` entry for Stage 5 recorded `verdict:PASS`. The only way to reach Step 7 is via a PASS at every prior stage including Stage 5, since any FAIL path already returned at Stop Condition 3. Proceed to Step 7.
+   1. For `brainstorm`, `brainstorm_quality_gate` is B4 Novelty and Coverage Gate. It requires at least 3 new Candidate records with unique IDs, complete schema fields, at least two divergence axes, forcing-method labels, source references, grounding labels, and preserved Open Questions. It rejects paraphrases, unsupported certainty, and promotion into Decisions or committed scope.
+   2. For all other routes, Stage 5 Adversarial Audit remains the pre-write gate.
+   3. No file write is authorized unless the route-specific final gate recorded `verdict:PASS`. The only way to reach Step 7 is via a PASS at every prior stage including that gate, since any FAIL path already returned at Stop Condition 3. Proceed to Step 7.
 7. **Compile & Persist (Stage 6)**
    1. Write the final artifact(s) to the resolved workspace path(s) from Step 2 (`target_dir` and/or `output`). IF this write fails (e.g. disk error, permission revoked since Step 2.2's check): set `status = "BLOCKED"`, `blocker = {stage: "compile_persist", attempts_exhausted: false, defect_trace_memory_id: <internal-error id logged to agent-memory>}`, return the output object (Stop Condition 4). This is not retried; the retry/circuit-breaker mechanism applies only to stage verdict failures, not to the terminal write step.
    2. Write a final Blackboard entry tagged `handoff`, `role:factory-conductor`, `wi:<task_id>`, `stage:compile_persist`, `attempt:0`, `verdict:PASS`, recording completion. IF this write fails: apply the same Stop Condition 4 handling as 7.1.
@@ -151,9 +154,9 @@ Field syntax per route mirrors `.claude/commands/factory.md`'s and `.claude/comm
         "type": "object",
         "required": ["stage", "archetype", "secondary_archetype", "attempt", "model_used", "verdict", "reasoning_tags_validated"],
         "properties": {
-          "stage": { "type": "string", "enum": ["sanitize_ground", "model_scope", "specify_contract", "synthesize_assemble", "adversarial_audit", "compile_persist"] },
-          "archetype": { "type": ["string", "null"], "enum": ["censor", "modeler", "specifier", "synthesizer", "critic", "executor", null] },
-          "secondary_archetype": { "type": ["string", "null"], "enum": ["censor", "modeler", "specifier", "synthesizer", "critic", "executor", null] },
+          "stage": { "type": "string", "enum": ["brainstorm_frame", "divergent_ideation", "brainstorm_fidelity", "brainstorm_critique", "brainstorm_quality_gate", "sanitize_ground", "model_scope", "specify_contract", "synthesize_assemble", "adversarial_audit", "compile_persist"] },
+          "archetype": { "type": ["string", "null"], "enum": ["censor", "modeler", "creative", "specifier", "synthesizer", "critic", "executor", null] },
+          "secondary_archetype": { "type": ["string", "null"], "enum": ["censor", "modeler", "creative", "specifier", "synthesizer", "critic", "executor", null] },
           "attempt": { "type": "integer", "minimum": 0, "maximum": 2 },
           "model_used": { "type": "string" },
           "verdict": { "type": "string", "enum": ["PASS", "FAIL"] },
@@ -212,6 +215,7 @@ Reachability: `INPUT_INVALID` from Execution Algorithm Steps 1.3 and 2.3; `BLOCK
 9. A dispatch pointer reaches a subagent with `assigned_skills` missing or empty (a malformed or legacy pointer): per `references/skill_access_matrix.md`, the subagent falls back to its own full authorized partition row rather than failing the dispatch or scanning the full `.claude/skills/` catalog.
 10. The `update_memory` retraction call in Step 5.6 fails (MCP error, network, or permission issue): do NOT write the new handoff record; treat the failure as `verdict:FAIL` for the current attempt and route through the circuit-breaker retry logic (Step 5.8). If all three attempts (attempt:0, 1, 2) fail due to retraction errors, the circuit breaker trips with `status = "BLOCKED"` and `blocker.stage = S`. This ensures that a partially-completed retraction never leaves two simultaneously active non-obsolete records for the same (wi, stage) pair.
 11. Execution reaches a budget boundary or operator pause request (Step 5.7): the conductor writes a `status:paused` record to Blackboard via the retract-then-supersede protocol and returns `status = "PAUSED"` with current `task_id` and `stage_trace`, preserving state for subsequent resumption at Step 3.1 without losing prior stage outputs.
+12. A brainstorm handoff contains fewer than 3 new Candidates, duplicate IDs, paraphrases, missing schema fields, only one divergence axis, or a risky idea presented as grounded: return `verdict:FAIL`, preserve the defect trace, and retry the same brainstorm stage without switching to a convergence route.
 
 ## Definition of Done (DoD)
 
@@ -222,9 +226,11 @@ Reachability: `INPUT_INVALID` from Execution Algorithm Steps 1.3 and 2.3; `BLOCK
 - [ ] `status: SUCCESS` is returned if and only if `stage_trace`'s last entry is `{stage: "compile_persist", verdict: "PASS"}` and `output_paths` is non-empty.
 - [ ] `status: INPUT_INVALID` is returned if and only if Step 1.3 or Step 2.3 halted before Task Initialization; in that case `task_id` is `null` and `stage_trace` is empty.
 - [ ] Every `stage_trace` entry dispatched at a tag-required reasoning tier has `reasoning_tags_validated: true`.
-- [ ] No file was written to `target_dir`/`output` unless Stage 5 (Adversarial Audit) recorded `verdict:PASS`.
+- [ ] No file was written to `target_dir`/`output` unless the route-specific final gate recorded `verdict:PASS`: Stage 5 for standard routes or B4 `brainstorm_quality_gate` for brainstorm.
 - [ ] No write ever targeted this project's `.agents` or `.codex` trees.
 - [ ] Every non-`compile_persist` `stage_trace` entry's `assigned_skills` is a subset of the dispatched role's row in `references/skill_access_matrix.md`; no entry names a skill outside that role's authorized partition.
+- [ ] On a successful `brainstorm` run, the final artifact contains at least 3 unique Candidate records with complete schema fields, at least two divergence axes, explicit forcing methods, source references, grounding labels, and status `proposed`.
+- [ ] On a successful `brainstorm` run, no Candidate is promoted into Decisions or committed scope, and Open Questions plus unverified claims are preserved.
 - [ ] On `status: SUCCESS`: exactly one non-obsolete `pipeline-state` record exists in `agent-memory` for this `wi:<task_id>`, tagged `status:success`; the root `work-item` entry carries tag `status:success`.
 - [ ] On `status: BLOCKED`: exactly one non-obsolete `pipeline-state` record exists in `agent-memory` for this `wi:<task_id>`, tagged `status:blocked`; the root `work-item` entry carries tag `status:blocked`.
 - [ ] On `status: PAUSED`: exactly one non-obsolete `pipeline-state` record exists in `agent-memory` for this `wi:<task_id>`, tagged `status:paused`.

@@ -19,7 +19,8 @@ not use their agent/skill definitions.
    argument; `brainstorm` and `review` are dispatched as their own `command` values;
    `help` prints usage without dispatching.
 2. Load `.claude/skills/agent-factory/SKILL.md` and follow its pipeline for the
-   selected subcommand.
+   selected subcommand. For `brainstorm`, pass `--method` as `brainstorm_method`
+   and preserve the dedicated divergence route.
 3. Route orchestration to the `factory-conductor` subagent (`.claude/agents/factory-conductor.md`,
    invoked via the Agent tool). The conductor may use only the role definitions
    under `.claude/agents/` for this invocation.
@@ -36,7 +37,7 @@ not use their agent/skill definitions.
 
 ```text
 /doc <type> <subject> [--source <path>] [--output <path>]
-/doc brainstorm <topic> [--source <path>] [--output <path>]
+/doc brainstorm <topic> [--source <path>] [--output <path>] [--method inversion|constraint_injection|scamper|first_principles]
 /doc review <target_path> [--mode fidelity|executability|all] [--fix]
 ```
 

@@ -4,7 +4,7 @@ Reference for `agent-factory` (`factory-conductor`). Loaded by SKILL.md at every
 
 ## Mandate
 
-The orchestrator must never fail when encountering an unknown subagent name. It must classify any agent into one of six canonical Cognitive Archetypes. [grounded: sources/factory_conductor_skill_spec_prompt.md:L33]
+The orchestrator must never fail when encountering an unknown subagent name. It must classify any agent into one of seven canonical Cognitive Archetypes. The `creative` archetype is the route-specific exception for divergent brainstorming.
 
 ## 6-Archetype Classification Table
 
@@ -12,6 +12,7 @@ The orchestrator must never fail when encountering an unknown subagent name. It 
 | --- | --- | --- | --- | --- |
 | `archetype:censor` | Filter / Normalizer / Auditor | Low entropy, strictly grounded pattern matching. | Strips fluff, verifies source truth, detects hallucinations, censors vague buzzwords. | `fidelity-skeptic` |
 | `archetype:modeler` | Domain Architect / Systems Analyst | High abstraction, boundary mapping, conceptual taxonomy. | Scopes problem spaces, defines capabilities, outlines business requirements and user personas. | `domain-architect` |
+| `archetype:creative` | Divergent Ideator / Creative Lead | High variation, forced reframing, structural option generation. | Produces alternative framings, counterfactuals, worked examples, names, and reader or agent journeys. | `creative-lead` |
 | `archetype:specifier` | Contract Engineer / Protocol Author | High determinism, zero ambiguity, formal logic. | Authors I/O schemas, execution state machines, Technical Specifications (TZ), API contracts, algorithmic steps. | `contract-specifier` |
 | `archetype:synthesizer` | Workflow Designer / Prompt Author / Coder | Cognitive workflow structuring, prompt optimization, artifact synthesis. | Authors system prompts (`AGENT.md`), few-shot pairs, implementation code, structured reports. | `workflow-designer` |
 | `archetype:critic` | Feasibility Critic / Adversarial Tester / QA | Adversarial analysis, boundary stress-testing, defect discovery. | Uncovers circular dependencies, edge cases, deadlocks; authors Definition of Done (DoD) checklists and test suites (`evals.json`). | `executability-critic` |

@@ -31,7 +31,8 @@ Activate this skill when:
     "actor_type": {"type": "string", "enum": ["anonymous", "ephemeral_account",
                     "preprovisioned_account"]},
     "actor_id": {"type": "string"},
-    "selector": {"type": "string"}
+    "selector": {"type": "string"},
+    "baseline_path": {"type": "string"}
   }
 }
 ```
@@ -91,7 +92,7 @@ Activate this skill when:
 7. Capture Page Snapshot:
    - Call `web-observe-capture:capture_page_snapshot(session_id: <session_id>, max_nodes:100)`
 8. Compare Screenshot Baseline:
-   - Call `web-observe-capture:compare_screenshot_baseline(session_id: <session_id>)`
+   - Call `web-observe-capture:compare_screenshot_baseline(session_id: <session_id>, baseline_path: <input.baseline_path>)`
 9. Close Page Session:
    - Call `web-observe-capture:close_page_session(session_id: <session_id>)`
    - REASONING: this step is mandatory on both the success and the failure path.

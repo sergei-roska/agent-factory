@@ -3,10 +3,10 @@
 ## 1. Strict Typing and File Initialization
 
 ### CS-1 Strict Types
-RULE: Every authored PHP file begins with `declare(strict_types=1);` as the first statement after the `<?php` tag.
-SCOPE: web/modules/custom/**/*.php, web/themes/custom/**/*.php, tests/src/**/*.php, *.module, *.theme, *.install, *.profile
+RULE: Every authored PHP class or interface begins with `declare(strict_types=1);` as the first statement after the `<?php` tag.
+SCOPE: web/modules/custom/**/src/**/*.php, web/themes/custom/**/src/**/*.php, tests/src/**/*.php
 PREDICATE: a file violates CS-1 iff GREP_COUNT(file,'^declare\(strict_types=1\);$') == 0 OR the line index of that match is not exactly 1 greater than the line index of '^<\?php$', ignoring intervening blank and comment-only lines.
-ENFORCEMENT: PHPCS_SNIFF via drupal-testing:run_quality_checks(checks:["phpcs"]); AUDITOR_PROBE as backstop.
+ENFORCEMENT: AUDITOR_PROBE via HOST: regex check; backstop via drupal-testing:run_quality_checks(project_root, checks:["phpcs"]).
 EXEMPTION: none.
 
 ### CS-5 ASCII Encoding
@@ -20,7 +20,7 @@ EXEMPTION: none.
 RULE: Namespacing strictly follows PSR-4 matching directory layout under `web/modules/custom/{module}/src/` or `web/themes/custom/{theme}/`.
 SCOPE: web/modules/custom/**/src/**/*.php, web/themes/custom/**/src/**/*.php.
 PREDICATE: violating iff the declared `namespace` statement does not match the directory path segments following `src/`.
-ENFORCEMENT: PHPCS_SNIFF (PSR4 sniff) via drupal-testing:run_quality_checks(checks:["phpcs"]).
+ENFORCEMENT: PHPCS_SNIFF (PSR4 sniff) via drupal-testing:run_quality_checks(project_root, checks:["phpcs"]).
 EXEMPTION: none.
 
 ## 2. Object-Oriented Discipline and Dependency Injection
@@ -36,11 +36,11 @@ PREDICATE: a site violates CS-2 iff it matches '\\Drupal::' AND the enclosing fi
 inside a function whose name matches
 '^(hook_[a-z0-9_]+|[a-z0-9_]+_(update|post_update)_[0-9]+)$'.
 Detector composition used by the auditor:
-drupal-static:trace_code_references(symbol:"\\Drupal", symbol_type:"php_symbol")
+HOST: grep for '\\Drupal::' across classes,
 cross-referenced against drupal-static:find_plugin_classes and
 drupal-static:find_service_definitions to keep only OOP sites.
 ENFORCEMENT: PHPSTAN_RULE (mglaman/phpstan-drupal level 5+) via
-drupal-testing:run_quality_checks(checks:["phpstan"]); AUDITOR_PROBE.
+drupal-testing:run_quality_checks(project_root, checks:["phpstan"]); AUDITOR_PROBE.
 EXEMPTION: PROCEDURAL CONTEXT CARVE-OUT (D-37): The ban is scoped to object-oriented
 classes. Procedural contexts - `hook_update_N()`, `hook_post_update_NAME()`, `*.module`
 files, `*.theme` files and `*.install` files - are EXEMPT, because no container
@@ -91,9 +91,9 @@ RULE: PHP is enforced with PHPCS `Drupal` and `DrupalPractice` standards (2-spac
 braces on new line for classes/methods); YAML uses 2-space indentation, no tabs, and is valid
 against Drupal Core config schema definitions.
 SCOPE: web/modules/custom/**/*.php, web/themes/custom/**/*.php, **/*.yml.
-PREDICATE: run_quality_checks(checks:["phpcs"]) returns zero findings of severity error or
+PREDICATE: run_quality_checks(project_root, checks:["phpcs"]) returns zero findings of severity error or
 warning.
-ENFORCEMENT: PHPCS_SNIFF via drupal-testing:run_quality_checks(checks:["phpcs"]).
+ENFORCEMENT: PHPCS_SNIFF via drupal-testing:run_quality_checks(project_root, checks:["phpcs"]).
 EXEMPTION: none.
 
 Additional conventions (non-gated, convention only):

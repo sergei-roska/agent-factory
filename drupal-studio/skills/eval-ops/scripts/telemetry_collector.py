@@ -100,9 +100,24 @@ def calculate_percentiles(durations: List[float]) -> Dict[str, float]:
     }
 
 
+def derive_system(model: str, system: Optional[str] = None) -> str:
+    """Derive gen_ai.system provider from model name or explicit override."""
+    if system:
+        return system
+    m = model.lower()
+    if any(k in m for k in ["claude", "opus", "sonnet", "haiku", "anthropic"]):
+        return "anthropic"
+    if any(k in m for k in ["gpt", "o1", "o3", "openai"]):
+        return "openai"
+    if "gemini" in m:
+        return "gemini"
+    return "anthropic"
+
+
 class GenAISpanCollector:
-    def __init__(self, trace_id: Optional[str] = None):
+    def __init__(self, trace_id: Optional[str] = None, default_system: Optional[str] = None):
         self.trace_id = trace_id or f"trace_{uuid.uuid4().hex[:16]}"
+        self.default_system = default_system
         self.spans: List[GenAISpan] = []
         self.active_spans: Dict[str, GenAISpan] = {}
 
@@ -114,11 +129,12 @@ class GenAISpanCollector:
         archetype: str,
         model: str,
         parent_span_id: Optional[str] = None,
-        attributes: Optional[Dict[str, Any]] = None
+        attributes: Optional[Dict[str, Any]] = None,
+        system: Optional[str] = None
     ) -> GenAISpan:
         span_id = f"span_{uuid.uuid4().hex[:12]}"
-        span_attrs = attributes or {}
-        span_attrs.setdefault("gen_ai.system", "gemini")
+        span_attrs = attributes.copy() if attributes else {}
+        span_attrs.setdefault("gen_ai.system", derive_system(model, system or self.default_system))
         span_attrs.setdefault("gen_ai.request.model", model)
         span_attrs.setdefault("agent.role", role)
         span_attrs.setdefault("agent.archetype", archetype)
@@ -224,9 +240,12 @@ def main() -> None:
     parser.add_argument("--spans-file", help="Path to input spans JSON file")
     parser.add_argument("--output-report", help="Path to save heatmap JSON report")
     parser.add_argument("--print-heatmap", action="store_true", help="Print ASCII heatmap to stdout")
+    parser.add_argument("--heatmap", action="store_true", help="Alias for printing ASCII heatmap")
+    parser.add_argument("--collect", action="store_true", help="Execute trace collection step")
+    parser.add_argument("--system", help="Override provider name (e.g. anthropic, openai, gemini)")
     args = parser.parse_args()
 
-    collector = GenAISpanCollector()
+    collector = GenAISpanCollector(default_system=args.system)
     if args.spans_file and os.path.exists(args.spans_file):
         with open(args.spans_file, "r", encoding="utf-8") as f:
             raw_spans = json.load(f)
@@ -234,15 +253,18 @@ def main() -> None:
             span = GenAISpan(**s)
             collector.spans.append(span)
 
-    if args.print_heatmap:
+    if args.print_heatmap or args.heatmap:
         print(collector.render_ascii_heatmap())
 
     if args.output_report:
         report = collector.generate_heatmap_report()
+        os.makedirs(os.path.dirname(os.path.abspath(args.output_report)), exist_ok=True)
         with open(args.output_report, "w", encoding="utf-8") as f:
             json.dump(report, f, indent=2, ensure_ascii=True)
             f.write("\n")
         print(f"Heatmap report saved to: {args.output_report}")
+    elif args.collect and not (args.print_heatmap or args.heatmap):
+        print(f"Collected telemetry spans. Total spans: {len(collector.spans)}")
 
 
 if __name__ == "__main__":

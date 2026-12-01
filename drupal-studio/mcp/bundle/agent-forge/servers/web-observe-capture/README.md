@@ -1,8 +1,8 @@
-# 👁 Web Observe & Capture (Spec 07)
+#  Web Observe & Capture (Spec 07)
 
 MCP server for visual truth and DOM-level observation. It provides screenshot capabilities and lightweight DOM inspection to help agents verify frontend state.
 
-## ✨ Features
+##  Features
 
 - **Session-Aware Browser**: Maintain state (auth, cookies) across multiple tool calls via `session_id`.
 - **Actor-Aware Sessions**: Open anonymously (default) or, on allowlisted environments, as an authenticated actor. Credentials, tokens, cookies, and one-time login URLs are never returned or logged.
@@ -12,7 +12,7 @@ MCP server for visual truth and DOM-level observation. It provides screenshot ca
 - **Geometric Analysis**: Inspect bounding boxes, styles, and visibility for layout debugging.
 - **Structural Snapshots**: Get a narrative summary of the page structure without raw HTML noise.
 
-## 🧰 Available Tools (9)
+##  Available Tools (9)
 
 | Tool | Purpose |
 |---|---|
@@ -26,7 +26,7 @@ MCP server for visual truth and DOM-level observation. It provides screenshot ca
 | `compare_screenshot_baseline` | Perceptual diff of the current page against a baseline PNG. |
 | `close_page_session` | Cleanup browser resources. |
 
-## 🔐 Actor Contract & Environment Allowlisting
+##  Actor Contract & Environment Allowlisting
 
 `open_page_session` accepts an optional Actor contract. **Anonymous is always the default** and needs no configuration. Authenticated actors are gated by `.web-observe-capture.json` (see `.web-observe-capture.example.json`):
 
@@ -248,7 +248,7 @@ Closes the Playwright browser context and releases all session resources.
   }
   ```
 
-## 🚀 Installation & Configuration
+##  Installation & Configuration
 
 ### Via npm (Recommended)
 
@@ -274,7 +274,7 @@ Closes the Playwright browser context and releases all session resources.
 
 *Note: Playwright requires browsers to be installed. You may need to run `npx playwright install chromium` if it is not already installed.*
 
-## 🎬 Exploratory Demo Scenario
+##  Exploratory Demo Scenario
 
 Follow this step-by-step developer journey to explore the visual observation, structural analysis, layout debugging, and screenshot capture capabilities of the Web Observe & Capture server. This demo showcases how to inspect page hierarchy, analyze element positions, and capture high-fidelity visual context for front-end understanding.
 

@@ -23,11 +23,14 @@ Activate this skill when:
   "$schema": "http://json-schema.org/draft-07/schema#",
   "title": "DrupalSandboxEvalInput",
   "type": "object",
-  "required": ["source"],
+  "required": ["project_root", "target"],
   "additionalProperties": false,
   "properties": {
-    "source": {"type": "string"},
-    "sandbox_id": {"type": "string"}
+    "project_root": {"type": "string"},
+    "target": {"type": "string"},
+    "sandbox_id": {"type": "string"},
+    "snapshot_id": {"type": "string"},
+    "confirm_target": {"type": "string"}
   }
 }
 ```
@@ -53,16 +56,16 @@ Activate this skill when:
 ## Design-by-Contract (DbC)
 
 ### Preconditions (requires)
-- Only `devops` may call `create_disposable_clone`, `restore_disposable_clone`, or
+- Only `devops` may call `create_disposable_clone`, `create_snapshot`, `restore_disposable_clone`, or
   `destroy_disposable_clone`. `backend-dev` and `qa` may only call `inspect_sandbox_state` on a
   sandbox_id handed to them.
-- Every mutating sandbox tool call passes `confirm:true` literally.
+- Destroying a disposable clone requires `confirm_target` matching the fingerprint returned by `inspect_sandbox_state`.
 
 ### Postconditions (ensures)
 - The sandbox retention window is not chosen by this skill. It is READ BACK from
-  `drupal-sandbox:inspect_sandbox_state(sandbox_id)`.`retention` immediately after creation and
+  `drupal-sandbox:inspect_sandbox_state(project_root, sandbox_id)`.`retention` immediately after creation and
   recorded in the handoff payload as `retention_reported`.
-- `destroy_disposable_clone(sandbox_id, confirm:true)` is executed on both the success and the
+- `destroy_disposable_clone(project_root, sandbox_id, confirm_target)` is executed on both the success and the
   failure path.
 
 ### Invariants
@@ -71,18 +74,18 @@ Activate this skill when:
 
 ## Procedure
 1. Create Disposable Clone:
-   - Call `drupal-sandbox:create_disposable_clone(source: <input.source>, confirm:true)`
+   - Call `drupal-sandbox:create_disposable_clone(project_root: <input.project_root>, target: <input.target>)`
 2. Read Back Retention:
-   - Call `drupal-sandbox:inspect_sandbox_state(sandbox_id: <sandbox_id>)`
-   - REASONING: record the returned `retention` value as retention_reported.
+   - Call `drupal-sandbox:inspect_sandbox_state(project_root: <input.project_root>, sandbox_id: <sandbox_id>)`
+   - REASONING: record the returned `retention` value and fingerprint as retention_reported.
 3. Run Speculative Operation:
    - REASONING: hand sandbox_id to backend-dev/qa for hook_update_N or batch testing against
      the clone; they may only call inspect_sandbox_state.
 4. Restore or Snapshot as Needed:
-   - Call `drupal-sandbox:restore_disposable_clone(sandbox_id: <sandbox_id>, confirm:true)`
-   - Call `drupal-sandbox:create_snapshot(label: <sandbox_id>, confirm:true)`
+   - Call `drupal-sandbox:restore_disposable_clone(project_root: <input.project_root>, sandbox_id: <sandbox_id>, snapshot_id: <snapshot_id>)`
+   - Call `drupal-sandbox:create_snapshot(project_root: <input.project_root>, target: <input.target>, label: <sandbox_id>)`
 5. Destroy Disposable Clone (mandatory terminal step):
-   - Call `drupal-sandbox:destroy_disposable_clone(sandbox_id: <sandbox_id>, confirm:true)`
+   - Call `drupal-sandbox:destroy_disposable_clone(project_root: <input.project_root>, sandbox_id: <sandbox_id>, confirm_target: <confirm_target>)`
    - REASONING: executed on both the success and the failure path; if this call fails, emit
      failure code SANDBOX_DESTROY_FAILED, mark the work item FAIL, and never report success.
 

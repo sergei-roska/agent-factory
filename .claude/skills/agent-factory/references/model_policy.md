@@ -12,6 +12,7 @@ Every subagent in this pack declares `model: inherit` in its frontmatter (see `.
 | --- | --- | --- | --- |
 | `archetype:censor` | inherit | Pattern matching, fluff removal, token-level grounding | Low / standard scratchpad |
 | `archetype:modeler` | inherit, escalate to `opus` on retry | High-dimensional reasoning, domain abstraction | High / multi-step decomposition |
+| `archetype:creative` | inherit, escalate to `opus` on retry | Divergent search, forced reframing, structural option generation | High / multi-option exploration |
 | `archetype:specifier` | inherit, escalate to `opus` on retry | Rigid schema correctness, zero-drift algorithmic logic | High / explicit boundary validation |
 | `archetype:synthesizer` | inherit, escalate to `opus` on retry | Production prompt synthesis, cognitive workflow structure | Medium / structured few-shot crafting |
 | `archetype:critic` | `opus` | Adversarial edge-case discovery, stress-testing | High / extended adversarial critique |

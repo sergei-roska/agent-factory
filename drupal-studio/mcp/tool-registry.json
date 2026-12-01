@@ -1,0 +1,5259 @@
+{
+  "agent-memory": [
+    {
+      "name": "recall_memories",
+      "description": "Primary tool for finding past memories using natural language queries.\n\nOptimized for fuzzy matching - handles plurals, tenses, and case variations automatically.\n\nBEST FOR:\n- Conceptual queries (\"how does X work\")\n- General exploration (\"what do we know about authentication\")\n- Fuzzy/approximate matching\n\nLESS EFFECTIVE FOR:\n- Acronyms (DCAD, JWT, API) - use search_memories with tags instead\n- Proper nouns (company names, services)\n- Exact technical terms\n\nEXAMPLES:\n- recall_memories(query=\"timeout fix\") - find timeout-related solutions\n- recall_memories(query=\"how does auth work\") - conceptual query\n- recall_memories(project_path=\"/app\") - memories from specific project\n\nFALLBACK: If recall returns no relevant results, try search_memories with tags filter.",
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "query": {
+            "type": "string",
+            "description": "Natural language query for what you're looking for"
+          },
+          "memory_types": {
+            "type": "array",
+            "items": {
+              "type": "string",
+              "enum": [
+                "task",
+                "code_pattern",
+                "problem",
+                "solution",
+                "project",
+                "technology",
+                "error",
+                "fix",
+                "command",
+                "file_context",
+                "workflow",
+                "general",
+                "conversation"
+              ]
+            },
+            "description": "Optional: Filter by memory types for more precision"
+          },
+          "project_path": {
+            "type": "string",
+            "description": "Optional: Filter by project path to scope results"
+          },
+          "limit": {
+            "type": "integer",
+            "minimum": 1,
+            "maximum": 1000,
+            "description": "Maximum number of results per page (default: 20)"
+          },
+          "offset": {
+            "type": "integer",
+            "minimum": 0,
+            "description": "Number of results to skip for pagination (default: 0)"
+          }
+        }
+      }
+    },
+    {
+      "name": "store_memory",
+      "description": "Store a new memory with context and metadata.\n\nRequired: type, title, content. Optional: tags, importance (0-1), context.\n\nLIMITS:\n- title: max 500 characters\n- content: max 50KB (50,000 characters)\n- tags: max 50 tags, 100 chars each\n\nTAGGING BEST PRACTICE:\n- Always include acronyms AS TAGS (e.g., tags=[\"jwt\", \"auth\"])\n- Fuzzy search struggles with acronyms in content\n- Tags provide exact match fallback for reliable retrieval\n\nTypes: solution, problem, error, fix, pattern, decision, task, code_pattern, technology, command, workflow, general\n\nEXAMPLES:\n- store_memory(type=\"solution\", title=\"Fixed Redis timeout\", content=\"Increased timeout to 30s...\", tags=[\"redis\"], importance=0.8)\n- store_memory(type=\"error\", title=\"OAuth2 auth failure\", content=\"Error details...\", tags=[\"auth\", \"oauth2\"])\n\nReturns memory_id. Use create_relationship to link related memories.",
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "type": {
+            "type": "string",
+            "enum": [
+              "task",
+              "code_pattern",
+              "problem",
+              "solution",
+              "project",
+              "technology",
+              "error",
+              "fix",
+              "command",
+              "file_context",
+              "workflow",
+              "general",
+              "conversation"
+            ],
+            "description": "Type of memory to store"
+          },
+          "title": {
+            "type": "string",
+            "description": "Short descriptive title for the memory"
+          },
+          "content": {
+            "type": "string",
+            "description": "Detailed content of the memory"
+          },
+          "summary": {
+            "type": "string",
+            "description": "Optional brief summary of the memory"
+          },
+          "tags": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            },
+            "description": "Tags to categorize the memory"
+          },
+          "importance": {
+            "type": "number",
+            "minimum": 0.0,
+            "maximum": 1.0,
+            "description": "Importance score (0.0-1.0)"
+          },
+          "context": {
+            "type": "object",
+            "description": "Context information for the memory"
+          }
+        },
+        "required": [
+          "type",
+          "title",
+          "content"
+        ]
+      }
+    },
+    {
+      "name": "get_memory",
+      "description": "Retrieve a specific memory by ID.\n\nUse when you have a memory_id from search results or store_memory.\nSet include_relationships=true (default) to see connected memories.\n\nEXAMPLE: get_memory(memory_id=\"abc-123\")",
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "memory_id": {
+            "type": "string",
+            "description": "ID of the memory to retrieve"
+          },
+          "include_relationships": {
+            "type": "boolean",
+            "description": "Whether to include related memories"
+          }
+        },
+        "required": [
+          "memory_id"
+        ]
+      }
+    },
+    {
+      "name": "search_memories",
+      "description": "Advanced search with fine-grained filters for precise retrieval.\n\nUSE THIS TOOL FIRST (not recall) when searching for:\n- Acronyms: DCAD, JWT, MCR2, API, etc.\n- Proper nouns: Company names, service names, project names\n- Known tags: When you know the tag from previous memories\n- Technical terms: Exact matches needed\n\nPARAMETERS:\n- tags: Filter by exact tag match (most reliable for acronyms)\n- memory_types: Filter by type (solution, problem, etc.)\n- min_importance: Filter by importance threshold\n- search_tolerance: strict/normal/fuzzy\n- match_mode: any/all for multiple terms\n\nNOTE: Tags are automatically normalized to lowercase for case-insensitive matching.\n\nEXAMPLES:\n- search_memories(tags=[\"jwt\", \"auth\"]) - find JWT-related memories\n- search_memories(tags=[\"dcad\"]) - find DCAD memories by tag\n- search_memories(query=\"timeout\", memory_types=[\"solution\"]) - timeout solutions\n- search_memories(tags=[\"redis\"], min_importance=0.7) - important Redis memories\n\nFor conceptual/natural language queries, use recall_memories instead.",
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "query": {
+            "type": "string",
+            "description": "Text to search for in memory content"
+          },
+          "terms": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            },
+            "description": "Multiple search terms for complex queries (alternative to query)"
+          },
+          "memory_types": {
+            "type": "array",
+            "items": {
+              "type": "string",
+              "enum": [
+                "task",
+                "code_pattern",
+                "problem",
+                "solution",
+                "project",
+                "technology",
+                "error",
+                "fix",
+                "command",
+                "file_context",
+                "workflow",
+                "general",
+                "conversation"
+              ]
+            },
+            "description": "Filter by memory types"
+          },
+          "tags": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            },
+            "description": "Filter by tags"
+          },
+          "project_path": {
+            "type": "string",
+            "description": "Filter by project path"
+          },
+          "min_importance": {
+            "type": "number",
+            "minimum": 0.0,
+            "maximum": 1.0,
+            "description": "Minimum importance score"
+          },
+          "limit": {
+            "type": "integer",
+            "minimum": 1,
+            "maximum": 1000,
+            "description": "Maximum number of results per page (default: 50)"
+          },
+          "offset": {
+            "type": "integer",
+            "minimum": 0,
+            "description": "Number of results to skip for pagination (default: 0)"
+          },
+          "search_tolerance": {
+            "type": "string",
+            "enum": [
+              "strict",
+              "normal",
+              "fuzzy"
+            ],
+            "description": "Search tolerance mode: 'strict' for exact matches, 'normal' for stemming (default), 'fuzzy' for typo tolerance"
+          },
+          "match_mode": {
+            "type": "string",
+            "enum": [
+              "any",
+              "all"
+            ],
+            "description": "Match mode for terms: 'any' returns results matching ANY term (OR), 'all' requires ALL terms (AND)"
+          },
+          "relationship_filter": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            },
+            "description": "Filter results to only include memories with these relationship types"
+          }
+        }
+      }
+    },
+    {
+      "name": "update_memory",
+      "description": "Update an existing memory",
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "memory_id": {
+            "type": "string",
+            "description": "ID of the memory to update"
+          },
+          "title": {
+            "type": "string"
+          },
+          "content": {
+            "type": "string"
+          },
+          "summary": {
+            "type": "string"
+          },
+          "tags": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "importance": {
+            "type": "number",
+            "minimum": 0.0,
+            "maximum": 1.0
+          }
+        },
+        "required": [
+          "memory_id"
+        ]
+      }
+    },
+    {
+      "name": "delete_memory",
+      "description": "Delete a memory and all its relationships",
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "memory_id": {
+            "type": "string",
+            "description": "ID of the memory to delete"
+          }
+        },
+        "required": [
+          "memory_id"
+        ]
+      }
+    },
+    {
+      "name": "create_relationship",
+      "description": "Link two memories with a typed relationship.\n\nCommon types: SOLVES (solution\u2192problem), CAUSES (cause\u2192effect), ADDRESSES (fix\u2192error), REQUIRES (dependent\u2192dependency), RELATED_TO (general)\n\nEXAMPLES:\n- create_relationship(from_memory_id=\"sol-1\", to_memory_id=\"prob-1\", relationship_type=\"SOLVES\")\n- create_relationship(from_memory_id=\"err-1\", to_memory_id=\"fix-1\", relationship_type=\"CAUSES\", context=\"Config error caused timeout\")\n\nOptional: strength (0-1), confidence (0-1), context (description)",
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "from_memory_id": {
+            "type": "string",
+            "description": "ID of the source memory"
+          },
+          "to_memory_id": {
+            "type": "string",
+            "description": "ID of the target memory"
+          },
+          "relationship_type": {
+            "type": "string",
+            "description": "Type of relationship to create"
+          },
+          "strength": {
+            "type": "number",
+            "minimum": 0.0,
+            "maximum": 1.0,
+            "description": "Strength of the relationship (0.0-1.0)"
+          },
+          "confidence": {
+            "type": "number",
+            "minimum": 0.0,
+            "maximum": 1.0,
+            "description": "Confidence in the relationship (0.0-1.0)"
+          },
+          "context": {
+            "type": "string",
+            "description": "Context or description of the relationship"
+          }
+        },
+        "required": [
+          "from_memory_id",
+          "to_memory_id",
+          "relationship_type"
+        ]
+      }
+    },
+    {
+      "name": "get_related_memories",
+      "description": "Find memories connected to a specific memory via relationships.\n\nFilter by relationship_types (e.g., [\"SOLVES\"], [\"CAUSES\"]) and max_depth (default 1).\n\nEXAMPLES:\n- get_related_memories(memory_id=\"prob-1\", relationship_types=[\"SOLVES\"]) - find solutions\n- get_related_memories(memory_id=\"err-1\", relationship_types=[\"CAUSES\"], max_depth=2) - find root causes",
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "memory_id": {
+            "type": "string",
+            "description": "ID of the memory to find relations for"
+          },
+          "relationship_types": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            },
+            "description": "Filter by relationship types"
+          },
+          "max_depth": {
+            "type": "integer",
+            "minimum": 1,
+            "maximum": 5,
+            "description": "Maximum relationship depth to traverse"
+          }
+        },
+        "required": [
+          "memory_id"
+        ]
+      }
+    },
+    {
+      "name": "get_memory_statistics",
+      "description": "Get statistics about the memory database",
+      "inputSchema": {
+        "type": "object",
+        "properties": {}
+      }
+    },
+    {
+      "name": "get_recent_activity",
+      "description": "Get summary of recent memory activity for session context.\n\nReturns: memory counts by type, recent memories (up to 20), unresolved problems.\n\nEXAMPLES:\n- get_recent_activity(days=7) - last week's activity\n- get_recent_activity(days=30, project=\"/app\") - last month for specific project",
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "days": {
+            "type": "integer",
+            "minimum": 1,
+            "maximum": 365,
+            "description": "Number of days to look back (default: 7)"
+          },
+          "project": {
+            "type": "string",
+            "description": "Optional: Filter by project path"
+          }
+        }
+      }
+    },
+    {
+      "name": "search_relationships_by_context",
+      "description": "Search relationships by their structured context fields (scope, conditions, evidence, components)",
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "scope": {
+            "type": "string",
+            "enum": [
+              "partial",
+              "full",
+              "conditional"
+            ],
+            "description": "Filter by scope (partial, full, or conditional implementation)"
+          },
+          "conditions": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            },
+            "description": "Filter by conditions (e.g., ['production', 'Redis enabled']). Matches any."
+          },
+          "has_evidence": {
+            "type": "boolean",
+            "description": "Filter by presence/absence of evidence (verified by tests, etc.)"
+          },
+          "evidence": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            },
+            "description": "Filter by specific evidence types (e.g., ['integration tests', 'unit tests']). Matches any."
+          },
+          "components": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            },
+            "description": "Filter by components mentioned (e.g., ['auth', 'Redis']). Matches any."
+          },
+          "temporal": {
+            "type": "string",
+            "description": "Filter by temporal information (e.g., 'v2.1.0', 'since 2024')"
+          },
+          "limit": {
+            "type": "integer",
+            "minimum": 1,
+            "maximum": 100,
+            "description": "Maximum number of results (default: 20)"
+          }
+        }
+      }
+    },
+    {
+      "name": "contextual_search",
+      "description": "Search only within the context of a given memory (scoped search).\n\nTwo-phase process: (1) Find related memories, (2) Search only within that set.\nProvides semantic scoping without embeddings.\n\nWHEN TO USE:\n- Searching within a specific problem context\n- Finding solutions in related knowledge\n- Scoped discovery\n\nHOW TO USE:\n- Specify memory_id (context root)\n- Provide query (search term)\n- Optional: max_depth (default: 2)\n\nRETURNS:\n- Matches found only within related memories\n- Context information\n- No leakage outside context",
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "memory_id": {
+            "type": "string",
+            "description": "Memory ID to use as context root (required)"
+          },
+          "query": {
+            "type": "string",
+            "description": "Search query within context (required)"
+          },
+          "max_depth": {
+            "type": "integer",
+            "minimum": 1,
+            "maximum": 5,
+            "description": "Maximum relationship traversal depth (default: 2)"
+          }
+        },
+        "required": [
+          "memory_id",
+          "query"
+        ]
+      }
+    }
+  ],
+  "drush-runner": [
+    {
+      "name": "drush_status",
+      "description": "Run drush status to check Drupal installation, database connection, and versions.",
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "format": {
+            "type": "string",
+            "enum": [
+              "json",
+              "list"
+            ],
+            "default": "json"
+          }
+        },
+        "additionalProperties": false
+      }
+    },
+    {
+      "name": "drush_cache_rebuild",
+      "description": "Rebuild Drupal caches using drush cache:rebuild (drush cr).",
+      "inputSchema": {
+        "type": "object",
+        "properties": {},
+        "additionalProperties": false
+      }
+    },
+    {
+      "name": "drush_config_export",
+      "description": "Export active site configuration to sync directory (drush cex -y). Requires confirm=true and reason.",
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "confirm": {
+            "type": "boolean",
+            "default": false
+          },
+          "reason": {
+            "type": "string",
+            "description": "Why active config is being exported."
+          }
+        },
+        "required": [
+          "confirm",
+          "reason"
+        ],
+        "additionalProperties": false
+      }
+    },
+    {
+      "name": "drush_config_import",
+      "description": "Import configuration from sync directory into active database (drush cim -y). Requires confirm=true and reason.",
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "confirm": {
+            "type": "boolean",
+            "default": false
+          },
+          "reason": {
+            "type": "string",
+            "description": "Why configuration is being imported."
+          }
+        },
+        "required": [
+          "confirm",
+          "reason"
+        ],
+        "additionalProperties": false
+      }
+    },
+    {
+      "name": "drush_exec_readonly",
+      "description": "Execute a drush command from a fixed read-only allowlist. Non-mutating.",
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "arguments": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            },
+            "description": "Drush arguments e.g. [\"pm:list\"]"
+          }
+        },
+        "required": [
+          "arguments"
+        ],
+        "additionalProperties": false
+      }
+    },
+    {
+      "name": "drush_exec_mutating",
+      "description": "Execute a drush command from a fixed mutating allowlist. Requires explicit confirmation and reason.",
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "arguments": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            },
+            "description": "Drush arguments e.g. [\"cache:rebuild\"]"
+          },
+          "confirm": {
+            "type": "boolean",
+            "default": false
+          },
+          "reason": {
+            "type": "string",
+            "description": "Why this mutating command is being run."
+          }
+        },
+        "required": [
+          "arguments",
+          "reason",
+          "confirm"
+        ],
+        "additionalProperties": false
+      }
+    }
+  ],
+  "local-memory-indexer": [
+    {
+      "name": "start_indexing",
+      "description": "Start async indexing run; returns run_id (poll get_indexing_status). Uses OpenRouter embeddings. Use when index_status/search says vectors missing or user requests reindex. Do NOT use for search queries.",
+      "inputSchema": {
+        "$schema": "http://json-schema.org/draft-07/schema#",
+        "type": "object",
+        "properties": {
+          "project_path": {
+            "type": "string",
+            "description": "Absolute project root path."
+          },
+          "phases": {
+            "default": [
+              "discovery",
+              "embedding"
+            ],
+            "description": "Run discovery (scan/chunk), embedding (vectors), or both. Omit embedding for discovery-only.",
+            "type": "array",
+            "items": {
+              "type": "string",
+              "enum": [
+                "discovery",
+                "embedding"
+              ]
+            }
+          },
+          "force": {
+            "default": false,
+            "description": "Re-index all files; ignore change fingerprints.",
+            "type": "boolean"
+          },
+          "include_globs": {
+            "description": "Glob allowlist; index only matching paths (e.g. src/**/*.ts).",
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "exclude_globs": {
+            "description": "Extra globs to exclude beyond built-in defaults.",
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "max_file_size_kb": {
+            "default": 512,
+            "description": "Skip files larger than this (KB).",
+            "type": "integer",
+            "minimum": -9007199254740991,
+            "maximum": 9007199254740991
+          },
+          "batch_size": {
+            "description": "Phase 2 embedding batch size (default: 20 for OpenRouter).",
+            "type": "integer",
+            "minimum": -9007199254740991,
+            "maximum": 9007199254740991
+          },
+          "enrich": {
+            "default": true,
+            "description": "Generate chunk summary + tags via LLM before embedding.",
+            "type": "boolean"
+          },
+          "priority": {
+            "default": "background",
+            "description": "Embedding queue priority: user_focus | recent | background.",
+            "type": "string",
+            "enum": [
+              "user_focus",
+              "recent",
+              "background"
+            ]
+          }
+        },
+        "required": [
+          "project_path"
+        ]
+      },
+      "execution": {
+        "taskSupport": "forbidden"
+      }
+    },
+    {
+      "name": "pause_indexing",
+      "description": "Pause Phase 2 embedding after current batch. Checkpoint in SQLite; resume with resume_indexing or start_indexing(phases:[\"embedding\"]).",
+      "inputSchema": {
+        "$schema": "http://json-schema.org/draft-07/schema#",
+        "type": "object",
+        "properties": {
+          "run_id": {
+            "type": "string",
+            "description": "run_id from start_indexing."
+          }
+        },
+        "required": [
+          "run_id"
+        ]
+      },
+      "execution": {
+        "taskSupport": "forbidden"
+      }
+    },
+    {
+      "name": "resume_indexing",
+      "description": "Resume paused Phase 2 embedding from checkpoint. Equivalent to start_indexing(phases:[\"embedding\"]).",
+      "inputSchema": {
+        "$schema": "http://json-schema.org/draft-07/schema#",
+        "type": "object",
+        "properties": {
+          "run_id": {
+            "type": "string",
+            "description": "Paused run_id from pause_indexing."
+          },
+          "project_path": {
+            "description": "Absolute project root; required after server restart if run not in memory.",
+            "type": "string"
+          }
+        },
+        "required": [
+          "run_id"
+        ]
+      },
+      "execution": {
+        "taskSupport": "forbidden"
+      }
+    },
+    {
+      "name": "get_indexing_status",
+      "description": "Poll run progress: phase, status, ETA, chunk/file counts, warnings. Pass run_id or project_path (latest run). Also returns index_provenance \u2014 the backend/model/dimension the project's existing vectors were built with. Indexing is incremental, so read it before choosing a backend: any run must match it or it will be rejected.",
+      "inputSchema": {
+        "$schema": "http://json-schema.org/draft-07/schema#",
+        "type": "object",
+        "properties": {
+          "run_id": {
+            "description": "Specific run_id from start_indexing.",
+            "type": "string"
+          },
+          "project_path": {
+            "description": "With run_id omitted: latest run for this project path.",
+            "type": "string"
+          }
+        }
+      },
+      "execution": {
+        "taskSupport": "forbidden"
+      }
+    },
+    {
+      "name": "doctor_index",
+      "description": "WRITE-capable index doctor (SQLite/LanceDB/FTS/fingerprints); auto_fix repairs safe issues. Use for repair. Do NOT confuse with local-memory-search:doctor_index (read-only, auto_fix no-op).",
+      "inputSchema": {
+        "$schema": "http://json-schema.org/draft-07/schema#",
+        "type": "object",
+        "properties": {
+          "project_path": {
+            "type": "string",
+            "description": "Absolute project root path."
+          },
+          "auto_fix": {
+            "default": false,
+            "description": "Auto-repair safe issues: schema drift, stale chunks, FTS, queue errors.",
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "project_path"
+        ]
+      },
+      "execution": {
+        "taskSupport": "forbidden"
+      }
+    },
+    {
+      "name": "delete_project_index",
+      "description": "Delete all SQLite+LanceDB index data for a project_path. Use before force reindex on corruption/schema drift with user intent. Do NOT use casually.",
+      "inputSchema": {
+        "$schema": "http://json-schema.org/draft-07/schema#",
+        "type": "object",
+        "properties": {
+          "project_path": {
+            "type": "string",
+            "description": "Absolute project root whose index to delete."
+          }
+        },
+        "required": [
+          "project_path"
+        ]
+      },
+      "execution": {
+        "taskSupport": "forbidden"
+      }
+    }
+  ],
+  "local-memory-search": [
+    {
+      "name": "search_hybrid",
+      "description": "Default retrieval: vector ANN + BM25 RRF. Falls back to keyword-only if vectors unavailable. Use for mixed concept+identifier queries. Do NOT use for exact symbol-only (\u2192 search_keyword) or pure conceptual when vectors confirmed (\u2192 search_semantic).",
+      "inputSchema": {
+        "$schema": "http://json-schema.org/draft-07/schema#",
+        "type": "object",
+        "properties": {
+          "query": {
+            "type": "string",
+            "minLength": 1,
+            "description": "Search text: identifiers, keywords, or natural language."
+          },
+          "project_path": {
+            "description": "Absolute project root. Default: LOCAL_VECTOR_SEARCH_DEFAULT_PROJECT.",
+            "type": "string"
+          },
+          "limit": {
+            "default": 10,
+            "description": "Max results (1\u201350).",
+            "type": "integer",
+            "minimum": 1,
+            "maximum": 50
+          },
+          "offset": {
+            "default": 0,
+            "description": "Skip N results (pagination).",
+            "type": "integer",
+            "minimum": 0,
+            "maximum": 9007199254740991
+          },
+          "alpha": {
+            "default": 0.65,
+            "description": "RRF semantic weight. 0=keyword-only, 1=semantic-only.",
+            "type": "number",
+            "minimum": 0,
+            "maximum": 1
+          },
+          "rrf_k": {
+            "default": 60,
+            "description": "RRF k constant.",
+            "type": "integer",
+            "minimum": -9007199254740991,
+            "maximum": 9007199254740991
+          },
+          "recency_weight": {
+            "default": 0.1,
+            "description": "Recency boost. 0=off.",
+            "type": "number"
+          },
+          "gap_threshold": {
+            "default": 0.25,
+            "description": "Drop hits below this relevance-gap ratio.",
+            "type": "number"
+          },
+          "filters": {
+            "description": "Pre-filter hits before ranking.",
+            "type": "object",
+            "properties": {
+              "language": {
+                "description": "Language tag, e.g. typescript.",
+                "type": "string"
+              },
+              "file_extensions": {
+                "description": "Extensions without dot, e.g. [\"ts\",\"py\"].",
+                "type": "array",
+                "items": {
+                  "type": "string"
+                }
+              },
+              "path_prefix": {
+                "description": "Repo-relative path prefix.",
+                "type": "string"
+              },
+              "updated_after": {
+                "description": "ISO 8601 datetime; keep chunks newer than this.",
+                "type": "string"
+              },
+              "tags": {
+                "description": "Match any listed tag.",
+                "type": "array",
+                "items": {
+                  "type": "string"
+                }
+              },
+              "class_name": {
+                "description": "Exact class name.",
+                "type": "string"
+              },
+              "function_name": {
+                "description": "Exact function/method name.",
+                "type": "string"
+              },
+              "last_commit_hash": {
+                "description": "Exact git commit hash.",
+                "type": "string"
+              }
+            },
+            "additionalProperties": false
+          },
+          "fields": {
+            "description": "Include only these chunk fields.",
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "exclude_fields": {
+            "description": "Omit these fields from default set.",
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "summary_only": {
+            "default": false,
+            "description": "Return summaries only; omit chunk text.",
+            "type": "boolean"
+          },
+          "max_chars": {
+            "default": 800,
+            "description": "Truncate each chunk text to N chars.",
+            "type": "integer",
+            "minimum": -9007199254740991,
+            "maximum": 9007199254740991
+          },
+          "cache_bust": {
+            "default": false,
+            "description": "Bypass result cache.",
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "query"
+        ]
+      },
+      "execution": {
+        "taskSupport": "forbidden"
+      }
+    },
+    {
+      "name": "search_semantic",
+      "description": "Vector-only ANN. Use for natural-language conceptual queries when vectors exist. Do NOT use without embeddings (check index_status/health_check first).",
+      "inputSchema": {
+        "$schema": "http://json-schema.org/draft-07/schema#",
+        "type": "object",
+        "properties": {
+          "query": {
+            "type": "string",
+            "minLength": 1,
+            "description": "Search text: identifiers, keywords, or natural language."
+          },
+          "project_path": {
+            "description": "Absolute project root. Default: LOCAL_VECTOR_SEARCH_DEFAULT_PROJECT.",
+            "type": "string"
+          },
+          "limit": {
+            "default": 10,
+            "description": "Max results (1\u201350).",
+            "type": "integer",
+            "minimum": 1,
+            "maximum": 50
+          },
+          "offset": {
+            "default": 0,
+            "description": "Skip N results (pagination).",
+            "type": "integer",
+            "minimum": 0,
+            "maximum": 9007199254740991
+          },
+          "filters": {
+            "description": "Pre-filter hits before ranking.",
+            "type": "object",
+            "properties": {
+              "language": {
+                "description": "Language tag, e.g. typescript.",
+                "type": "string"
+              },
+              "file_extensions": {
+                "description": "Extensions without dot, e.g. [\"ts\",\"py\"].",
+                "type": "array",
+                "items": {
+                  "type": "string"
+                }
+              },
+              "path_prefix": {
+                "description": "Repo-relative path prefix.",
+                "type": "string"
+              },
+              "updated_after": {
+                "description": "ISO 8601 datetime; keep chunks newer than this.",
+                "type": "string"
+              },
+              "tags": {
+                "description": "Match any listed tag.",
+                "type": "array",
+                "items": {
+                  "type": "string"
+                }
+              },
+              "class_name": {
+                "description": "Exact class name.",
+                "type": "string"
+              },
+              "function_name": {
+                "description": "Exact function/method name.",
+                "type": "string"
+              },
+              "last_commit_hash": {
+                "description": "Exact git commit hash.",
+                "type": "string"
+              }
+            },
+            "additionalProperties": false
+          },
+          "fields": {
+            "description": "Include only these chunk fields.",
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "exclude_fields": {
+            "description": "Omit these fields from default set.",
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "summary_only": {
+            "default": false,
+            "description": "Return summaries only; omit chunk text.",
+            "type": "boolean"
+          },
+          "max_chars": {
+            "default": 800,
+            "description": "Truncate each chunk text to N chars.",
+            "type": "integer",
+            "minimum": -9007199254740991,
+            "maximum": 9007199254740991
+          },
+          "recency_weight": {
+            "default": 0.1,
+            "description": "Recency boost. 0=off.",
+            "type": "number"
+          },
+          "gap_threshold": {
+            "default": 0.25,
+            "description": "Drop hits below this relevance-gap ratio.",
+            "type": "number"
+          },
+          "cache_bust": {
+            "default": false,
+            "description": "Bypass result cache.",
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "query"
+        ]
+      },
+      "execution": {
+        "taskSupport": "forbidden"
+      }
+    },
+    {
+      "name": "search_keyword",
+      "description": "BM25/FTS exact names/symbols/literals. Falls back to SQLite LIKE if FTS missing. Use for machine names, FQCN fragments, hook names. Do NOT use for fuzzy conceptual similarity.",
+      "inputSchema": {
+        "$schema": "http://json-schema.org/draft-07/schema#",
+        "type": "object",
+        "properties": {
+          "query": {
+            "type": "string",
+            "minLength": 1,
+            "description": "Search text: identifiers, keywords, or natural language."
+          },
+          "project_path": {
+            "description": "Absolute project root. Default: LOCAL_VECTOR_SEARCH_DEFAULT_PROJECT.",
+            "type": "string"
+          },
+          "limit": {
+            "default": 10,
+            "description": "Max results (1\u201350).",
+            "type": "integer",
+            "minimum": 1,
+            "maximum": 50
+          },
+          "offset": {
+            "default": 0,
+            "description": "Skip N results (pagination).",
+            "type": "integer",
+            "minimum": 0,
+            "maximum": 9007199254740991
+          },
+          "filters": {
+            "description": "Pre-filter hits before ranking.",
+            "type": "object",
+            "properties": {
+              "language": {
+                "description": "Language tag, e.g. typescript.",
+                "type": "string"
+              },
+              "file_extensions": {
+                "description": "Extensions without dot, e.g. [\"ts\",\"py\"].",
+                "type": "array",
+                "items": {
+                  "type": "string"
+                }
+              },
+              "path_prefix": {
+                "description": "Repo-relative path prefix.",
+                "type": "string"
+              },
+              "updated_after": {
+                "description": "ISO 8601 datetime; keep chunks newer than this.",
+                "type": "string"
+              },
+              "tags": {
+                "description": "Match any listed tag.",
+                "type": "array",
+                "items": {
+                  "type": "string"
+                }
+              },
+              "class_name": {
+                "description": "Exact class name.",
+                "type": "string"
+              },
+              "function_name": {
+                "description": "Exact function/method name.",
+                "type": "string"
+              },
+              "last_commit_hash": {
+                "description": "Exact git commit hash.",
+                "type": "string"
+              }
+            },
+            "additionalProperties": false
+          },
+          "fields": {
+            "description": "Include only these chunk fields.",
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "exclude_fields": {
+            "description": "Omit these fields from default set.",
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "summary_only": {
+            "default": false,
+            "description": "Return summaries only; omit chunk text.",
+            "type": "boolean"
+          },
+          "max_chars": {
+            "default": 800,
+            "description": "Truncate each chunk text to N chars.",
+            "type": "integer",
+            "minimum": -9007199254740991,
+            "maximum": 9007199254740991
+          },
+          "recency_weight": {
+            "default": 0.1,
+            "description": "Recency boost. 0=off.",
+            "type": "number"
+          },
+          "gap_threshold": {
+            "default": 0.25,
+            "description": "Drop hits below this relevance-gap ratio.",
+            "type": "number"
+          },
+          "cache_bust": {
+            "default": false,
+            "description": "Bypass result cache.",
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "query"
+        ]
+      },
+      "execution": {
+        "taskSupport": "forbidden"
+      }
+    },
+    {
+      "name": "retrieve_context_pack",
+      "description": "Build token-budgeted excerpt pack from top hits. Use to load code context into LLM prompts. Optional neighbor expansion and rerank.",
+      "inputSchema": {
+        "$schema": "http://json-schema.org/draft-07/schema#",
+        "type": "object",
+        "properties": {
+          "query": {
+            "type": "string",
+            "minLength": 1,
+            "description": "Search text: identifiers, keywords, or natural language."
+          },
+          "project_path": {
+            "description": "Absolute project root. Default: LOCAL_VECTOR_SEARCH_DEFAULT_PROJECT.",
+            "type": "string"
+          },
+          "max_files": {
+            "default": 8,
+            "description": "Max distinct files in pack.",
+            "type": "integer",
+            "minimum": 1,
+            "maximum": 9007199254740991
+          },
+          "max_chars": {
+            "default": 12000,
+            "description": "Total char budget for all excerpts.",
+            "type": "integer",
+            "minimum": 1,
+            "maximum": 9007199254740991
+          },
+          "include_neighbors": {
+            "default": true,
+            "description": "Append adjacent chunks to excerpts.",
+            "type": "boolean"
+          },
+          "neighbor_hops": {
+            "default": 1,
+            "description": "Neighbor expansion depth (0\u20133).",
+            "type": "integer",
+            "minimum": 0,
+            "maximum": 3
+          },
+          "rerank": {
+            "default": false,
+            "description": "LLM rerank excerpts (granite4.1:3b).",
+            "type": "boolean"
+          },
+          "truncate_strategy": {
+            "default": "middle",
+            "description": "Excerpt truncation: middle | tail | head.",
+            "type": "string",
+            "enum": [
+              "middle",
+              "tail",
+              "head"
+            ]
+          },
+          "filters": {
+            "description": "Pre-filter hits before ranking.",
+            "type": "object",
+            "properties": {
+              "language": {
+                "description": "Language tag, e.g. typescript.",
+                "type": "string"
+              },
+              "file_extensions": {
+                "description": "Extensions without dot, e.g. [\"ts\",\"py\"].",
+                "type": "array",
+                "items": {
+                  "type": "string"
+                }
+              },
+              "path_prefix": {
+                "description": "Repo-relative path prefix.",
+                "type": "string"
+              },
+              "updated_after": {
+                "description": "ISO 8601 datetime; keep chunks newer than this.",
+                "type": "string"
+              },
+              "tags": {
+                "description": "Match any listed tag.",
+                "type": "array",
+                "items": {
+                  "type": "string"
+                }
+              },
+              "class_name": {
+                "description": "Exact class name.",
+                "type": "string"
+              },
+              "function_name": {
+                "description": "Exact function/method name.",
+                "type": "string"
+              },
+              "last_commit_hash": {
+                "description": "Exact git commit hash.",
+                "type": "string"
+              }
+            },
+            "additionalProperties": false
+          },
+          "alpha": {
+            "default": 0.65,
+            "description": "RRF semantic weight for initial retrieval.",
+            "type": "number",
+            "minimum": 0,
+            "maximum": 1
+          }
+        },
+        "required": [
+          "query"
+        ]
+      },
+      "execution": {
+        "taskSupport": "forbidden"
+      }
+    },
+    {
+      "name": "read_chunk_neighbors",
+      "description": "Load adjacent chunks (same file) before/after chunk_id. Use to widen context around a search hit.",
+      "inputSchema": {
+        "$schema": "http://json-schema.org/draft-07/schema#",
+        "type": "object",
+        "properties": {
+          "chunk_id": {
+            "type": "string",
+            "minLength": 1,
+            "description": "chunk_id from search results."
+          },
+          "project_path": {
+            "description": "Absolute project root. Default: LOCAL_VECTOR_SEARCH_DEFAULT_PROJECT.",
+            "type": "string"
+          },
+          "before": {
+            "default": 2,
+            "description": "Preceding chunks to return (0\u20135).",
+            "type": "integer",
+            "minimum": 0,
+            "maximum": 5
+          },
+          "after": {
+            "default": 2,
+            "description": "Following chunks to return (0\u20135).",
+            "type": "integer",
+            "minimum": 0,
+            "maximum": 5
+          }
+        },
+        "required": [
+          "chunk_id"
+        ]
+      },
+      "execution": {
+        "taskSupport": "forbidden"
+      }
+    },
+    {
+      "name": "get_chunk",
+      "description": "Fetch one chunk by chunk_id. Use after search tools return chunk_ids.",
+      "inputSchema": {
+        "$schema": "http://json-schema.org/draft-07/schema#",
+        "type": "object",
+        "properties": {
+          "chunk_id": {
+            "type": "string",
+            "minLength": 1,
+            "description": "chunk_id from search results."
+          },
+          "project_path": {
+            "description": "Absolute project root. Default: LOCAL_VECTOR_SEARCH_DEFAULT_PROJECT.",
+            "type": "string"
+          },
+          "fields": {
+            "description": "Include only these chunk fields.",
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "max_chars": {
+            "default": 0,
+            "description": "Truncate text; 0=full text.",
+            "type": "integer",
+            "minimum": -9007199254740991,
+            "maximum": 9007199254740991
+          }
+        },
+        "required": [
+          "chunk_id"
+        ]
+      },
+      "execution": {
+        "taskSupport": "forbidden"
+      }
+    },
+    {
+      "name": "search_similar",
+      "description": "Find chunks similar to a file/function via stored embedding. Use for \"code like X\" without a text query. Requires vectors.",
+      "inputSchema": {
+        "$schema": "http://json-schema.org/draft-07/schema#",
+        "type": "object",
+        "properties": {
+          "file_path": {
+            "type": "string",
+            "minLength": 1,
+            "description": "Repo-relative file path; seeds vector from its chunk."
+          },
+          "project_path": {
+            "description": "Absolute project root. Default: LOCAL_VECTOR_SEARCH_DEFAULT_PROJECT.",
+            "type": "string"
+          },
+          "function_name": {
+            "description": "Restrict seed to this function/method.",
+            "type": "string"
+          },
+          "limit": {
+            "default": 10,
+            "description": "Max results (1\u201350).",
+            "type": "integer",
+            "minimum": 1,
+            "maximum": 50
+          },
+          "filters": {
+            "description": "Pre-filter hits before ranking.",
+            "type": "object",
+            "properties": {
+              "language": {
+                "description": "Language tag, e.g. typescript.",
+                "type": "string"
+              },
+              "file_extensions": {
+                "description": "Extensions without dot, e.g. [\"ts\",\"py\"].",
+                "type": "array",
+                "items": {
+                  "type": "string"
+                }
+              },
+              "path_prefix": {
+                "description": "Repo-relative path prefix.",
+                "type": "string"
+              },
+              "updated_after": {
+                "description": "ISO 8601 datetime; keep chunks newer than this.",
+                "type": "string"
+              },
+              "tags": {
+                "description": "Match any listed tag.",
+                "type": "array",
+                "items": {
+                  "type": "string"
+                }
+              },
+              "class_name": {
+                "description": "Exact class name.",
+                "type": "string"
+              },
+              "function_name": {
+                "description": "Exact function/method name.",
+                "type": "string"
+              },
+              "last_commit_hash": {
+                "description": "Exact git commit hash.",
+                "type": "string"
+              }
+            },
+            "additionalProperties": false
+          },
+          "max_chars": {
+            "default": 800,
+            "description": "Truncate each chunk text to N chars.",
+            "type": "integer",
+            "minimum": -9007199254740991,
+            "maximum": 9007199254740991
+          }
+        },
+        "required": [
+          "file_path"
+        ]
+      },
+      "execution": {
+        "taskSupport": "forbidden"
+      }
+    },
+    {
+      "name": "explain_match",
+      "description": "Explain ranking for one search hit. Pass same query + result_id (chunk_id) from search_hybrid.",
+      "inputSchema": {
+        "$schema": "http://json-schema.org/draft-07/schema#",
+        "type": "object",
+        "properties": {
+          "query": {
+            "type": "string",
+            "minLength": 1,
+            "description": "Same query used in search_hybrid."
+          },
+          "result_id": {
+            "type": "string",
+            "minLength": 1,
+            "description": "chunk_id to explain (from search_hybrid results)."
+          },
+          "project_path": {
+            "description": "Absolute project root. Default: LOCAL_VECTOR_SEARCH_DEFAULT_PROJECT.",
+            "type": "string"
+          },
+          "alpha": {
+            "default": 0.65,
+            "description": "RRF semantic weight to replay.",
+            "type": "number",
+            "minimum": 0,
+            "maximum": 1
+          },
+          "verbosity": {
+            "default": "compact",
+            "description": "compact=scores; full=scores+text.",
+            "type": "string",
+            "enum": [
+              "compact",
+              "full"
+            ]
+          }
+        },
+        "required": [
+          "query",
+          "result_id"
+        ]
+      },
+      "execution": {
+        "taskSupport": "forbidden"
+      }
+    },
+    {
+      "name": "health_check",
+      "description": "Check search readiness: LanceDB, embeddings, FTS, schema_version. Set verbose=true for capabilities and doctor summary.",
+      "inputSchema": {
+        "$schema": "http://json-schema.org/draft-07/schema#",
+        "type": "object",
+        "properties": {
+          "project_path": {
+            "description": "Absolute project root. Default: LOCAL_VECTOR_SEARCH_DEFAULT_PROJECT.",
+            "type": "string"
+          },
+          "verbose": {
+            "default": false,
+            "description": "Add chunk counts, search capabilities, doctor summary.",
+            "type": "boolean"
+          }
+        }
+      },
+      "execution": {
+        "taskSupport": "forbidden"
+      }
+    },
+    {
+      "name": "index_status",
+      "description": "Counts, freshness, enabled search modes. Use BEFORE searching to choose hybrid vs keyword and to detect stale index.",
+      "inputSchema": {
+        "$schema": "http://json-schema.org/draft-07/schema#",
+        "type": "object",
+        "properties": {
+          "project_path": {
+            "description": "Absolute project root. Default: LOCAL_VECTOR_SEARCH_DEFAULT_PROJECT.",
+            "type": "string"
+          }
+        }
+      },
+      "execution": {
+        "taskSupport": "forbidden"
+      }
+    },
+    {
+      "name": "doctor_index",
+      "description": "READ-ONLY index diagnostics. auto_fix is a no-op here. Use to diagnose. Do NOT expect repairs here \u2014 use local-memory-indexer:doctor_index(auto_fix=true).",
+      "inputSchema": {
+        "$schema": "http://json-schema.org/draft-07/schema#",
+        "type": "object",
+        "properties": {
+          "project_path": {
+            "description": "Absolute project root. Default: LOCAL_VECTOR_SEARCH_DEFAULT_PROJECT.",
+            "type": "string"
+          },
+          "auto_fix": {
+            "default": false,
+            "description": "No-op here. Run Indexer doctor_index with auto_fix=true to repair.",
+            "type": "boolean"
+          }
+        }
+      },
+      "execution": {
+        "taskSupport": "forbidden"
+      }
+    },
+    {
+      "name": "find_callers",
+      "description": "List symbols that call symbol_name (call-graph upstream). Use for \"who calls X?\". Requires SQLite call graph.",
+      "inputSchema": {
+        "$schema": "http://json-schema.org/draft-07/schema#",
+        "type": "object",
+        "properties": {
+          "symbol_name": {
+            "type": "string",
+            "minLength": 1,
+            "description": "Callee symbol to reverse-lookup, e.g. getUser."
+          },
+          "project_path": {
+            "description": "Absolute project root. Default: LOCAL_VECTOR_SEARCH_DEFAULT_PROJECT.",
+            "type": "string"
+          },
+          "depth": {
+            "default": 1,
+            "description": "Call-graph hop depth (1\u20133).",
+            "type": "integer",
+            "minimum": 1,
+            "maximum": 3
+          }
+        },
+        "required": [
+          "symbol_name"
+        ]
+      },
+      "execution": {
+        "taskSupport": "forbidden"
+      }
+    },
+    {
+      "name": "find_callees",
+      "description": "List symbols called by symbol_name (call-graph downstream). Use for \"what does X call?\". Requires SQLite call graph.",
+      "inputSchema": {
+        "$schema": "http://json-schema.org/draft-07/schema#",
+        "type": "object",
+        "properties": {
+          "symbol_name": {
+            "type": "string",
+            "minLength": 1,
+            "description": "Caller symbol, e.g. AuthService.login."
+          },
+          "project_path": {
+            "description": "Absolute project root. Default: LOCAL_VECTOR_SEARCH_DEFAULT_PROJECT.",
+            "type": "string"
+          },
+          "depth": {
+            "default": 1,
+            "description": "Call-graph hop depth (1\u20133).",
+            "type": "integer",
+            "minimum": 1,
+            "maximum": 3
+          }
+        },
+        "required": [
+          "symbol_name"
+        ]
+      },
+      "execution": {
+        "taskSupport": "forbidden"
+      }
+    },
+    {
+      "name": "get_import_graph",
+      "description": "List import/dependency edges. Omit file_path for project-wide graph; set file_path for one file.",
+      "inputSchema": {
+        "$schema": "http://json-schema.org/draft-07/schema#",
+        "type": "object",
+        "properties": {
+          "file_path": {
+            "description": "Repo-relative file; omit for project-wide imports.",
+            "type": "string"
+          },
+          "project_path": {
+            "description": "Absolute project root. Default: LOCAL_VECTOR_SEARCH_DEFAULT_PROJECT.",
+            "type": "string"
+          }
+        }
+      },
+      "execution": {
+        "taskSupport": "forbidden"
+      }
+    },
+    {
+      "name": "trace_path",
+      "description": "Call-graph path source_symbol \u2192 target_symbol from SQLite index. Use for execution-flow questions in indexed code. Do NOT use for Drupal hook/service/route/config/template reference edges (\u2192 trace_code_references).",
+      "inputSchema": {
+        "$schema": "http://json-schema.org/draft-07/schema#",
+        "type": "object",
+        "properties": {
+          "source_symbol": {
+            "type": "string",
+            "minLength": 1,
+            "description": "Start symbol name or qualified path."
+          },
+          "target_symbol": {
+            "type": "string",
+            "minLength": 1,
+            "description": "End symbol name or qualified path."
+          },
+          "project_path": {
+            "description": "Absolute project root. Default: LOCAL_VECTOR_SEARCH_DEFAULT_PROJECT.",
+            "type": "string"
+          }
+        },
+        "required": [
+          "source_symbol",
+          "target_symbol"
+        ]
+      },
+      "execution": {
+        "taskSupport": "forbidden"
+      }
+    }
+  ],
+  "web-observe-capture": [
+    {
+      "name": "health_check",
+      "description": "Return server metadata, version, tool count, and transport readiness.",
+      "inputSchema": {
+        "$schema": "http://json-schema.org/draft-07/schema#",
+        "type": "object",
+        "properties": {}
+      },
+      "execution": {
+        "taskSupport": "forbidden"
+      }
+    },
+    {
+      "name": "describe_server_contract",
+      "description": "Return server domain, prohibitions, default settings, and boundary rules.",
+      "inputSchema": {
+        "$schema": "http://json-schema.org/draft-07/schema#",
+        "type": "object",
+        "properties": {}
+      },
+      "execution": {
+        "taskSupport": "forbidden"
+      }
+    },
+    {
+      "name": "list_server_tools",
+      "description": "Return compact metadata for every tool registered on this server.",
+      "inputSchema": {
+        "$schema": "http://json-schema.org/draft-07/schema#",
+        "type": "object",
+        "properties": {}
+      },
+      "execution": {
+        "taskSupport": "forbidden"
+      }
+    },
+    {
+      "name": "explain_response_controls",
+      "description": "Explain supported projection, truncation, windowing, and verbosity controls for this server.",
+      "inputSchema": {
+        "$schema": "http://json-schema.org/draft-07/schema#",
+        "type": "object",
+        "properties": {}
+      },
+      "execution": {
+        "taskSupport": "forbidden"
+      }
+    },
+    {
+      "name": "open_page_session",
+      "description": "Open headless browser; returns session_id required by all other tools. Use FIRST before any capture/inspect. Do NOT pass raw credentials; production auth prohibited.",
+      "inputSchema": {
+        "$schema": "http://json-schema.org/draft-07/schema#",
+        "type": "object",
+        "properties": {
+          "url": {
+            "type": "string",
+            "format": "uri",
+            "description": "Absolute HTTP(S) URL to navigate to."
+          },
+          "wait_until": {
+            "default": "networkidle",
+            "description": "Navigation wait: load | domcontentloaded | networkidle | commit. Default networkidle.",
+            "type": "string",
+            "enum": [
+              "load",
+              "domcontentloaded",
+              "networkidle",
+              "commit"
+            ]
+          },
+          "width": {
+            "default": 1280,
+            "description": "Viewport width in px. Default 1280.",
+            "type": "number"
+          },
+          "height": {
+            "default": 720,
+            "description": "Viewport height in px. Default 720.",
+            "type": "number"
+          },
+          "actor_type": {
+            "default": "anonymous",
+            "description": "Actor contract type. anonymous (default) needs no allowlist. ephemeral_account (local/disposable only) uses a drush one-time login. preprovisioned_account (approved shared non-production only) logs in with secret-referenced QA credentials. Authenticated sessions are prohibited on production.",
+            "type": "string",
+            "enum": [
+              "anonymous",
+              "ephemeral_account",
+              "preprovisioned_account"
+            ]
+          },
+          "actor_id": {
+            "description": "For ephemeral_account: a Drupal uid (numeric) or username. For preprovisioned_account: the account reference name declared in .web-observe-capture.json. Ignored for anonymous. Never pass raw credentials here.",
+            "type": "string"
+          }
+        },
+        "required": [
+          "url"
+        ]
+      },
+      "execution": {
+        "taskSupport": "forbidden"
+      }
+    },
+    {
+      "name": "capture_full_page_screenshot",
+      "description": "Screenshot full scrollable page. Returns PNG image_path in artifacts/. Use when content extends below the fold.",
+      "inputSchema": {
+        "$schema": "http://json-schema.org/draft-07/schema#",
+        "type": "object",
+        "properties": {
+          "session_id": {
+            "type": "string",
+            "description": "session_id from open_page_session. UUID string."
+          }
+        },
+        "required": [
+          "session_id"
+        ]
+      },
+      "execution": {
+        "taskSupport": "forbidden"
+      }
+    },
+    {
+      "name": "capture_viewport_screenshot",
+      "description": "Screenshot visible viewport at current scroll position. Returns PNG image_path. Use for above-the-fold or quick visual check.",
+      "inputSchema": {
+        "$schema": "http://json-schema.org/draft-07/schema#",
+        "type": "object",
+        "properties": {
+          "session_id": {
+            "type": "string",
+            "description": "session_id from open_page_session. UUID string."
+          }
+        },
+        "required": [
+          "session_id"
+        ]
+      },
+      "execution": {
+        "taskSupport": "forbidden"
+      }
+    },
+    {
+      "name": "capture_region_screenshot",
+      "description": "Screenshot one element or pixel rectangle. Returns PNG image_path and bounds. Prefer selector; use x/y/width/height when element has no selector.",
+      "inputSchema": {
+        "$schema": "http://json-schema.org/draft-07/schema#",
+        "type": "object",
+        "properties": {
+          "session_id": {
+            "type": "string",
+            "description": "session_id from open_page_session. UUID string."
+          },
+          "selector": {
+            "description": "CSS selector of element to capture. Takes precedence over coordinates.",
+            "type": "string"
+          },
+          "x": {
+            "description": "Clip origin X in px. Requires y; ignored when selector matches.",
+            "type": "number"
+          },
+          "y": {
+            "description": "Clip origin Y in px. Requires x; ignored when selector matches.",
+            "type": "number"
+          },
+          "width": {
+            "description": "Clip width in px. Default 100 when using coordinates.",
+            "type": "number"
+          },
+          "height": {
+            "description": "Clip height in px. Default 100 when using coordinates.",
+            "type": "number"
+          }
+        },
+        "required": [
+          "session_id"
+        ]
+      },
+      "execution": {
+        "taskSupport": "forbidden"
+      }
+    },
+    {
+      "name": "inspect_dom_excerpt",
+      "description": "Truncated HTML for one CSS selector. Returns excerpt and truncated flag. Use for targeted markup checks. Do NOT use for full-page HTML dumps or theme registry answers.",
+      "inputSchema": {
+        "$schema": "http://json-schema.org/draft-07/schema#",
+        "type": "object",
+        "properties": {
+          "session_id": {
+            "type": "string",
+            "description": "session_id from open_page_session. UUID string."
+          },
+          "selector": {
+            "default": "body",
+            "description": "CSS selector of element. Default body.",
+            "type": "string"
+          },
+          "max_chars": {
+            "default": 2000,
+            "description": "Max HTML character count before truncate. Default 2000.",
+            "type": "number"
+          },
+          "include_outer_html": {
+            "default": false,
+            "description": "true = outerHTML (element + children); false = innerHTML. Default false.",
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "session_id"
+        ]
+      },
+      "execution": {
+        "taskSupport": "forbidden"
+      }
+    },
+    {
+      "name": "inspect_layout",
+      "description": "Bounding boxes + computed visibility styles for selectors. Use for overlap/spacing/hidden-element bugs. Do NOT use for Twig suggestion order.",
+      "inputSchema": {
+        "$schema": "http://json-schema.org/draft-07/schema#",
+        "type": "object",
+        "properties": {
+          "session_id": {
+            "type": "string",
+            "description": "session_id from open_page_session. UUID string."
+          },
+          "selectors": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            },
+            "description": "CSS selectors to inspect. Each item returns bounds + styles or found:false."
+          }
+        },
+        "required": [
+          "session_id",
+          "selectors"
+        ]
+      },
+      "execution": {
+        "taskSupport": "forbidden"
+      }
+    },
+    {
+      "name": "capture_page_snapshot",
+      "description": "Token-efficient DOM outline: tag, id, classes, text_preview per node. Use for page structure overview without raw HTML.",
+      "inputSchema": {
+        "$schema": "http://json-schema.org/draft-07/schema#",
+        "type": "object",
+        "properties": {
+          "session_id": {
+            "type": "string",
+            "description": "session_id from open_page_session. UUID string."
+          },
+          "max_nodes": {
+            "default": 100,
+            "description": "Max DOM nodes to include. Default 100.",
+            "type": "number"
+          }
+        },
+        "required": [
+          "session_id"
+        ]
+      },
+      "execution": {
+        "taskSupport": "forbidden"
+      }
+    },
+    {
+      "name": "compare_screenshot_baseline",
+      "description": "Perceptual PNG diff vs baseline_path \u2192 diff_percentage + PASS/FAIL/BLOCKED. Missing baseline = BLOCKED never PASS. Use for visual regression evidence. Do NOT use capture_* alone as PASS proof.",
+      "inputSchema": {
+        "$schema": "http://json-schema.org/draft-07/schema#",
+        "type": "object",
+        "properties": {
+          "session_id": {
+            "type": "string",
+            "description": "session_id from open_page_session."
+          },
+          "baseline_path": {
+            "type": "string",
+            "description": "Absolute file path to baseline reference PNG image."
+          },
+          "tolerance": {
+            "default": 0.05,
+            "description": "Aggregate diff tolerance (0..1). PASS only when dimensions match and diff ratio <= tolerance. Default 0.05.",
+            "type": "number",
+            "minimum": 0,
+            "maximum": 1
+          },
+          "full_page": {
+            "default": false,
+            "description": "Capture the full scrollable page instead of just the viewport before comparing. Default false.",
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "session_id",
+          "baseline_path"
+        ]
+      },
+      "execution": {
+        "taskSupport": "forbidden"
+      }
+    },
+    {
+      "name": "close_page_session",
+      "description": "Close browser context and release session resources. Call after all capture/inspect steps are done.",
+      "inputSchema": {
+        "$schema": "http://json-schema.org/draft-07/schema#",
+        "type": "object",
+        "properties": {
+          "session_id": {
+            "type": "string",
+            "description": "session_id from open_page_session to close. UUID string."
+          }
+        },
+        "required": [
+          "session_id"
+        ]
+      },
+      "execution": {
+        "taskSupport": "forbidden"
+      }
+    }
+  ],
+  "drupal-static": [
+    {
+      "name": "list_custom_modules",
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "query": {
+            "type": [
+              "null",
+              "string"
+            ],
+            "default": null
+          }
+        }
+      },
+      "description": "List installed custom modules and their paths by scanning the directory structure."
+    },
+    {
+      "name": "find_hook_implementations",
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "hook_name": {
+            "type": "string"
+          },
+          "module": {
+            "type": [
+              "null",
+              "string"
+            ],
+            "default": null
+          },
+          "limit": {
+            "type": [
+              "null",
+              "integer"
+            ],
+            "default": null
+          }
+        },
+        "required": [
+          "hook_name"
+        ]
+      },
+      "description": "Locate where a specific Drupal hook is implemented across all custom/contrib modules."
+    },
+    {
+      "name": "find_service_definitions",
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "service_id": {
+            "type": [
+              "null",
+              "string"
+            ],
+            "default": null
+          },
+          "class_name": {
+            "type": [
+              "null",
+              "string"
+            ],
+            "default": null
+          }
+        }
+      },
+      "description": "Map service IDs and PHP classes defined in *.services.yml files."
+    },
+    {
+      "name": "find_event_subscribers",
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "event_name": {
+            "type": [
+              "null",
+              "string"
+            ],
+            "default": null
+          }
+        }
+      },
+      "description": "Identify Symfony event subscribers configured in service files or classes."
+    },
+    {
+      "name": "find_plugin_classes",
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "plugin_type": {
+            "type": [
+              "null",
+              "string"
+            ],
+            "default": null
+          },
+          "plugin_id": {
+            "type": [
+              "null",
+              "string"
+            ],
+            "default": null
+          }
+        }
+      },
+      "description": "Search for classes annotated or registered as plugins of a specific type."
+    },
+    {
+      "name": "find_form_classes",
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "class_name": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "class_name"
+        ]
+      },
+      "description": "Map form class names to their PHP file paths."
+    },
+    {
+      "name": "find_controller_handlers",
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "route_name": {
+            "type": [
+              "null",
+              "string"
+            ],
+            "default": null
+          },
+          "path": {
+            "type": [
+              "null",
+              "string"
+            ],
+            "default": null
+          }
+        }
+      },
+      "description": "Map route definitions inside *.routing.yml files to their controller classes and methods."
+    },
+    {
+      "name": "find_preprocess_functions",
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "hook": {
+            "type": [
+              "null",
+              "string"
+            ],
+            "default": null
+          },
+          "theme": {
+            "type": [
+              "null",
+              "string"
+            ],
+            "default": null
+          }
+        }
+      },
+      "description": "Identify theme preprocess functions in .theme and .module files."
+    },
+    {
+      "name": "find_drush_commands",
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "command_name": {
+            "type": [
+              "null",
+              "string"
+            ],
+            "default": null
+          }
+        }
+      },
+      "description": "Scan codebase for classes defining custom Drush commands."
+    },
+    {
+      "name": "trace_runtime_to_code",
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "domain": {
+            "type": "string"
+          },
+          "identifier": {
+            "type": "string"
+          },
+          "secondary_identifier": {
+            "type": [
+              "null",
+              "string"
+            ],
+            "default": null
+          },
+          "limit": {
+            "type": "integer",
+            "default": 5
+          }
+        },
+        "required": [
+          "domain",
+          "identifier"
+        ]
+      },
+      "description": "Unified entry point to resolve a runtime symbol back to its static file location."
+    },
+    {
+      "name": "summarize_code_inventory",
+      "inputSchema": {
+        "type": "object",
+        "properties": {}
+      },
+      "description": "Generates a narrative overview summarizing custom modules, total routes, and services discovered."
+    },
+    {
+      "name": "read_sync_config",
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "limit": {
+            "type": "integer",
+            "default": 50,
+            "description": "Maximum number of items to return in this page. Use with offset or cursor pagination when supported."
+          },
+          "offset": {
+            "type": "integer",
+            "description": "Number of matching items to skip before returning results; use for offset pagination."
+          },
+          "sort": {
+            "type": "string",
+            "description": "Response field to sort by. Use only a field supported by the tool."
+          },
+          "sort_direction": {
+            "type": "string",
+            "enum": [
+              "ASC",
+              "DESC"
+            ],
+            "default": "ASC",
+            "description": "Sort direction for the selected field: ASC or DESC."
+          },
+          "query": {
+            "type": "string",
+            "description": "Case-insensitive substring filter applied to supported name or label fields."
+          },
+          "verbosity": {
+            "type": "string",
+            "enum": [
+              "minimal",
+              "normal",
+              "diagnostic",
+              "raw"
+            ],
+            "default": "minimal",
+            "description": "Response detail: minimal for compact results, normal for standard data, diagnostic for troubleshooting, raw for unprocessed data."
+          },
+          "summary_only": {
+            "type": "boolean",
+            "default": false,
+            "description": "Return counts and metadata without the matching item list."
+          },
+          "exclude_noise": {
+            "type": "boolean",
+            "default": true,
+            "description": "Remove common Drupal boilerplate fields from each result when true."
+          },
+          "max_chars": {
+            "type": "integer",
+            "default": 10000,
+            "description": "Maximum response size in characters; output is truncated when exceeded."
+          },
+          "config_name": {
+            "type": "string",
+            "description": "Optional exact name or prefix (e.g., \"system.site\", \"node.type.\") of the configuration files to filter by."
+          },
+          "pattern": {
+            "type": "string",
+            "description": "Optional case-insensitive substring filter for configuration filenames."
+          }
+        }
+      },
+      "description": "Reads config/sync/*.yml files statically from disk. Represents the target state in Git vs the active DB state."
+    }
+  ],
+  "drupal-config": [
+    {
+      "name": "inspect_config_object",
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "config_name": {
+            "type": "string"
+          },
+          "source": {
+            "type": "string",
+            "default": "active"
+          },
+          "include_overrides": {
+            "type": "boolean",
+            "default": true
+          }
+        },
+        "required": [
+          "config_name"
+        ]
+      },
+      "description": "Read a specific configuration object from active storage, sync directory, or both."
+    },
+    {
+      "name": "trace_config_dependencies",
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "config_name": {
+            "type": "string"
+          },
+          "max_depth": {
+            "type": "integer",
+            "default": 3
+          },
+          "direction": {
+            "type": "string",
+            "default": "both"
+          }
+        },
+        "required": [
+          "config_name"
+        ]
+      },
+      "description": "Trace dependencies (what it requires) and dependents (what requires it) for a configuration object."
+    },
+    {
+      "name": "find_config_owner",
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "config_name": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "config_name"
+        ]
+      },
+      "description": "Identify which module or theme provides the default/installation configuration file for a given config object."
+    },
+    {
+      "name": "analyze_config_impact",
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "config_name": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "config_name"
+        ]
+      },
+      "description": "Analyze deployment risks, affected domains, and dependents for a configuration object before importing changes."
+    },
+    {
+      "name": "inspect_config_split_state",
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "split_name": {
+            "type": [
+              "null",
+              "string"
+            ],
+            "default": null
+          }
+        }
+      },
+      "description": "List config splits (config_split entities) with their status (active/inactive) and split configuration files."
+    },
+    {
+      "name": "inspect_recipe_state",
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "recipe_name": {
+            "type": [
+              "null",
+              "string"
+            ],
+            "default": null
+          }
+        }
+      },
+      "description": "Check status, managed configurations, and drift state of applied Drupal Recipes."
+    },
+    {
+      "name": "summarize_deployment_risk",
+      "inputSchema": {
+        "type": "object",
+        "properties": {}
+      },
+      "description": "Generate a risk report of unexported configuration changes (drifts) and active splits before deployment."
+    },
+    {
+      "name": "debug_state_system",
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "keys": {
+            "type": [
+              "array",
+              "null"
+            ],
+            "default": null
+          },
+          "prefix": {
+            "type": [
+              "null",
+              "string"
+            ],
+            "default": null
+          },
+          "allowlist_profile": {
+            "type": [
+              "null",
+              "string"
+            ],
+            "default": null
+          }
+        }
+      },
+      "description": "Read key-value data from the Drupal State system for specific allowed keys or profiles. Mirrored for availability in config context; canonical SQL impl lives in drupal-db-ops."
+    },
+    {
+      "name": "diff_active_vs_sync",
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "config_name": {
+            "type": "string"
+          },
+          "include_patch": {
+            "type": "boolean",
+            "default": false
+          }
+        },
+        "required": [
+          "config_name"
+        ]
+      },
+      "description": "Compare active configuration in the database with the configuration file in sync directory."
+    },
+    {
+      "name": "detect_config_drift",
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "limit": {
+            "type": "integer",
+            "default": 50,
+            "description": "Maximum number of items to return in this page. Use with offset or cursor pagination when supported."
+          },
+          "offset": {
+            "type": "integer",
+            "description": "Number of matching items to skip before returning results; use for offset pagination."
+          },
+          "sort": {
+            "type": "string",
+            "description": "Response field to sort by. Use only a field supported by the tool."
+          },
+          "sort_direction": {
+            "type": "string",
+            "enum": [
+              "ASC",
+              "DESC"
+            ],
+            "default": "ASC",
+            "description": "Sort direction for the selected field: ASC or DESC."
+          },
+          "query": {
+            "type": "string",
+            "description": "Case-insensitive substring filter applied to supported name or label fields."
+          },
+          "verbosity": {
+            "type": "string",
+            "enum": [
+              "minimal",
+              "normal",
+              "diagnostic",
+              "raw"
+            ],
+            "default": "minimal",
+            "description": "Response detail: minimal for compact results, normal for standard data, diagnostic for troubleshooting, raw for unprocessed data."
+          },
+          "summary_only": {
+            "type": "boolean",
+            "default": false,
+            "description": "Return counts and metadata without the matching item list."
+          },
+          "exclude_noise": {
+            "type": "boolean",
+            "default": true,
+            "description": "Remove common Drupal boilerplate fields from each result when true."
+          },
+          "max_chars": {
+            "type": "integer",
+            "default": 10000,
+            "description": "Maximum response size in characters; output is truncated when exceeded."
+          },
+          "prefix": {
+            "type": "string",
+            "description": "Filter results to configuration objects starting with this prefix."
+          }
+        }
+      },
+      "description": "Scan and list all configuration objects whose active database state differs from the sync directory files."
+    }
+  ],
+  "drupal-content": [
+    {
+      "name": "inspect_content_types",
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "limit": {
+            "type": "integer",
+            "default": 50,
+            "description": "Maximum number of items to return in this page. Use with offset or cursor pagination when supported."
+          },
+          "offset": {
+            "type": "integer",
+            "description": "Number of matching items to skip before returning results; use for offset pagination."
+          },
+          "sort": {
+            "type": "string",
+            "description": "Response field to sort by. Use only a field supported by the tool."
+          },
+          "sort_direction": {
+            "type": "string",
+            "enum": [
+              "ASC",
+              "DESC"
+            ],
+            "default": "ASC",
+            "description": "Sort direction for the selected field: ASC or DESC."
+          },
+          "query": {
+            "type": "string",
+            "description": "Case-insensitive substring filter applied to supported name or label fields."
+          },
+          "verbosity": {
+            "type": "string",
+            "enum": [
+              "minimal",
+              "normal",
+              "diagnostic",
+              "raw"
+            ],
+            "default": "minimal",
+            "description": "Response detail: minimal for compact results, normal for standard data, diagnostic for troubleshooting, raw for unprocessed data."
+          },
+          "summary_only": {
+            "type": "boolean",
+            "default": false,
+            "description": "Return counts and metadata without the matching item list."
+          },
+          "exclude_noise": {
+            "type": "boolean",
+            "default": true,
+            "description": "Remove common Drupal boilerplate fields from each result when true."
+          },
+          "max_chars": {
+            "type": "integer",
+            "default": 10000,
+            "description": "Maximum response size in characters; output is truncated when exceeded."
+          },
+          "bundle": {
+            "type": "string",
+            "description": "Node bundle machine name (e.g. article, page)."
+          }
+        }
+      },
+      "description": "List node bundles (content types) with label, revision support, and workflow assignment."
+    },
+    {
+      "name": "inspect_media_types",
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "limit": {
+            "type": "integer",
+            "default": 50,
+            "description": "Maximum number of items to return in this page. Use with offset or cursor pagination when supported."
+          },
+          "offset": {
+            "type": "integer",
+            "description": "Number of matching items to skip before returning results; use for offset pagination."
+          },
+          "sort": {
+            "type": "string",
+            "description": "Response field to sort by. Use only a field supported by the tool."
+          },
+          "sort_direction": {
+            "type": "string",
+            "enum": [
+              "ASC",
+              "DESC"
+            ],
+            "default": "ASC",
+            "description": "Sort direction for the selected field: ASC or DESC."
+          },
+          "query": {
+            "type": "string",
+            "description": "Case-insensitive substring filter applied to supported name or label fields."
+          },
+          "verbosity": {
+            "type": "string",
+            "enum": [
+              "minimal",
+              "normal",
+              "diagnostic",
+              "raw"
+            ],
+            "default": "minimal",
+            "description": "Response detail: minimal for compact results, normal for standard data, diagnostic for troubleshooting, raw for unprocessed data."
+          },
+          "summary_only": {
+            "type": "boolean",
+            "default": false,
+            "description": "Return counts and metadata without the matching item list."
+          },
+          "exclude_noise": {
+            "type": "boolean",
+            "default": true,
+            "description": "Remove common Drupal boilerplate fields from each result when true."
+          },
+          "max_chars": {
+            "type": "integer",
+            "default": 10000,
+            "description": "Maximum response size in characters; output is truncated when exceeded."
+          },
+          "bundle": {
+            "type": "string",
+            "description": "Media bundle machine name."
+          }
+        }
+      },
+      "description": "List media bundles with source plugin ID and translation status."
+    },
+    {
+      "name": "inspect_taxonomy_models",
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "limit": {
+            "type": "integer",
+            "default": 50,
+            "description": "Maximum number of items to return in this page. Use with offset or cursor pagination when supported."
+          },
+          "offset": {
+            "type": "integer",
+            "description": "Number of matching items to skip before returning results; use for offset pagination."
+          },
+          "sort": {
+            "type": "string",
+            "description": "Response field to sort by. Use only a field supported by the tool."
+          },
+          "sort_direction": {
+            "type": "string",
+            "enum": [
+              "ASC",
+              "DESC"
+            ],
+            "default": "ASC",
+            "description": "Sort direction for the selected field: ASC or DESC."
+          },
+          "query": {
+            "type": "string",
+            "description": "Case-insensitive substring filter applied to supported name or label fields."
+          },
+          "verbosity": {
+            "type": "string",
+            "enum": [
+              "minimal",
+              "normal",
+              "diagnostic",
+              "raw"
+            ],
+            "default": "minimal",
+            "description": "Response detail: minimal for compact results, normal for standard data, diagnostic for troubleshooting, raw for unprocessed data."
+          },
+          "summary_only": {
+            "type": "boolean",
+            "default": false,
+            "description": "Return counts and metadata without the matching item list."
+          },
+          "exclude_noise": {
+            "type": "boolean",
+            "default": true,
+            "description": "Remove common Drupal boilerplate fields from each result when true."
+          },
+          "max_chars": {
+            "type": "integer",
+            "default": 10000,
+            "description": "Maximum response size in characters; output is truncated when exceeded."
+          },
+          "vocabulary": {
+            "type": "string",
+            "description": "Vocabulary machine name to filter by."
+          }
+        }
+      },
+      "description": "List taxonomy vocabularies with IDs and labels."
+    },
+    {
+      "name": "inspect_field_usage",
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "limit": {
+            "type": "integer",
+            "default": 50,
+            "description": "Maximum number of items to return in this page. Use with offset or cursor pagination when supported."
+          },
+          "offset": {
+            "type": "integer",
+            "description": "Number of matching items to skip before returning results; use for offset pagination."
+          },
+          "sort": {
+            "type": "string",
+            "description": "Response field to sort by. Use only a field supported by the tool."
+          },
+          "sort_direction": {
+            "type": "string",
+            "enum": [
+              "ASC",
+              "DESC"
+            ],
+            "default": "ASC",
+            "description": "Sort direction for the selected field: ASC or DESC."
+          },
+          "query": {
+            "type": "string",
+            "description": "Case-insensitive substring filter applied to supported name or label fields."
+          },
+          "verbosity": {
+            "type": "string",
+            "enum": [
+              "minimal",
+              "normal",
+              "diagnostic",
+              "raw"
+            ],
+            "default": "minimal",
+            "description": "Response detail: minimal for compact results, normal for standard data, diagnostic for troubleshooting, raw for unprocessed data."
+          },
+          "summary_only": {
+            "type": "boolean",
+            "default": false,
+            "description": "Return counts and metadata without the matching item list."
+          },
+          "exclude_noise": {
+            "type": "boolean",
+            "default": true,
+            "description": "Remove common Drupal boilerplate fields from each result when true."
+          },
+          "max_chars": {
+            "type": "integer",
+            "default": 10000,
+            "description": "Maximum response size in characters; output is truncated when exceeded."
+          },
+          "entity_type_id": {
+            "type": "string",
+            "description": "Entity type machine name (e.g. node, media, taxonomy_term)."
+          },
+          "bundle": {
+            "type": "string",
+            "description": "Bundle machine name to scope field lookup."
+          }
+        }
+      },
+      "description": "List fields on an entity type. Without bundle returns the field map across all bundles; with bundle returns fields for that bundle only."
+    },
+    {
+      "name": "inspect_reference_graph",
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "entity_type_id": {
+            "type": "string"
+          },
+          "bundle": {
+            "type": [
+              "null",
+              "string"
+            ],
+            "default": null
+          }
+        },
+        "required": [
+          "entity_type_id"
+        ]
+      },
+      "description": "List entity_reference, entity_reference_revisions, image, and file fields showing source bundle \u2192 target entity type and allowed target bundles."
+    },
+    {
+      "name": "summarize_editorial_model",
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "entity_type_id": {
+            "type": "string"
+          },
+          "bundle": {
+            "type": [
+              "null",
+              "string"
+            ],
+            "default": null
+          }
+        },
+        "required": [
+          "entity_type_id"
+        ]
+      },
+      "description": "Compact overview of an entity type: bundle count, top reference edges, and moderation state. Use before deeper inspection tools."
+    },
+    {
+      "name": "inspect_display_modes",
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "entity_type_id": {
+            "type": "string"
+          },
+          "bundle": {
+            "type": [
+              "null",
+              "string"
+            ],
+            "default": null
+          }
+        },
+        "required": [
+          "entity_type_id"
+        ]
+      },
+      "description": "List available view modes and form modes for an entity type and bundle."
+    },
+    {
+      "name": "inspect_revisioning",
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "entity_type_id": {
+            "type": "string"
+          },
+          "bundle": {
+            "type": [
+              "null",
+              "string"
+            ],
+            "default": null
+          }
+        },
+        "required": [
+          "entity_type_id"
+        ]
+      },
+      "description": "Return whether an entity type is revisionable and has a revision UI handler."
+    },
+    {
+      "name": "inspect_translation",
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "entity_type_id": {
+            "type": "string"
+          },
+          "bundle": {
+            "type": [
+              "null",
+              "string"
+            ],
+            "default": null
+          }
+        },
+        "required": [
+          "entity_type_id"
+        ]
+      },
+      "description": "Return whether content_translation is enabled for an entity type and bundle."
+    },
+    {
+      "name": "inspect_moderation",
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "entity_type_id": {
+            "type": "string"
+          },
+          "bundle": {
+            "type": [
+              "null",
+              "string"
+            ],
+            "default": null
+          }
+        },
+        "required": [
+          "entity_type_id"
+        ]
+      },
+      "description": "Return the content_moderation workflow assigned to a bundle and its available states."
+    },
+    {
+      "name": "inspect_entity_types",
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "limit": {
+            "type": "integer",
+            "default": 50,
+            "description": "Maximum number of items to return in this page. Use with offset or cursor pagination when supported."
+          },
+          "offset": {
+            "type": "integer",
+            "description": "Number of matching items to skip before returning results; use for offset pagination."
+          },
+          "sort": {
+            "type": "string",
+            "description": "Response field to sort by. Use only a field supported by the tool."
+          },
+          "sort_direction": {
+            "type": "string",
+            "enum": [
+              "ASC",
+              "DESC"
+            ],
+            "default": "ASC",
+            "description": "Sort direction for the selected field: ASC or DESC."
+          },
+          "query": {
+            "type": "string",
+            "description": "Case-insensitive substring filter applied to supported name or label fields."
+          },
+          "verbosity": {
+            "type": "string",
+            "enum": [
+              "minimal",
+              "normal",
+              "diagnostic",
+              "raw"
+            ],
+            "default": "minimal",
+            "description": "Response detail: minimal for compact results, normal for standard data, diagnostic for troubleshooting, raw for unprocessed data."
+          },
+          "summary_only": {
+            "type": "boolean",
+            "default": false,
+            "description": "Return counts and metadata without the matching item list."
+          },
+          "exclude_noise": {
+            "type": "boolean",
+            "default": true,
+            "description": "Remove common Drupal boilerplate fields from each result when true."
+          },
+          "max_chars": {
+            "type": "integer",
+            "default": 10000,
+            "description": "Maximum response size in characters; output is truncated when exceeded."
+          }
+        }
+      },
+      "description": "List all registered entity types with ID, label, provider module, and storage class. Use to discover valid entity_type_id values."
+    },
+    {
+      "name": "inspect_bundles",
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "limit": {
+            "type": "integer",
+            "default": 50,
+            "description": "Maximum number of items to return in this page. Use with offset or cursor pagination when supported."
+          },
+          "offset": {
+            "type": "integer",
+            "description": "Number of matching items to skip before returning results; use for offset pagination."
+          },
+          "sort": {
+            "type": "string",
+            "description": "Response field to sort by. Use only a field supported by the tool."
+          },
+          "sort_direction": {
+            "type": "string",
+            "enum": [
+              "ASC",
+              "DESC"
+            ],
+            "default": "ASC",
+            "description": "Sort direction for the selected field: ASC or DESC."
+          },
+          "query": {
+            "type": "string",
+            "description": "Case-insensitive substring filter applied to supported name or label fields."
+          },
+          "verbosity": {
+            "type": "string",
+            "enum": [
+              "minimal",
+              "normal",
+              "diagnostic",
+              "raw"
+            ],
+            "default": "minimal",
+            "description": "Response detail: minimal for compact results, normal for standard data, diagnostic for troubleshooting, raw for unprocessed data."
+          },
+          "summary_only": {
+            "type": "boolean",
+            "default": false,
+            "description": "Return counts and metadata without the matching item list."
+          },
+          "exclude_noise": {
+            "type": "boolean",
+            "default": true,
+            "description": "Remove common Drupal boilerplate fields from each result when true."
+          },
+          "max_chars": {
+            "type": "integer",
+            "default": 10000,
+            "description": "Maximum response size in characters; output is truncated when exceeded."
+          },
+          "entity_type_id": {
+            "type": "string",
+            "description": "Entity type machine name (e.g. node, taxonomy_term)."
+          }
+        }
+      },
+      "description": "List bundles for an entity type. Call before inspect_fields to discover valid bundle names."
+    },
+    {
+      "name": "inspect_fields",
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "limit": {
+            "type": "integer",
+            "default": 50,
+            "description": "Maximum number of items to return in this page. Use with offset or cursor pagination when supported."
+          },
+          "offset": {
+            "type": "integer",
+            "description": "Number of matching items to skip before returning results; use for offset pagination."
+          },
+          "sort": {
+            "type": "string",
+            "description": "Response field to sort by. Use only a field supported by the tool."
+          },
+          "sort_direction": {
+            "type": "string",
+            "enum": [
+              "ASC",
+              "DESC"
+            ],
+            "default": "ASC",
+            "description": "Sort direction for the selected field: ASC or DESC."
+          },
+          "query": {
+            "type": "string",
+            "description": "Case-insensitive substring filter applied to supported name or label fields."
+          },
+          "verbosity": {
+            "type": "string",
+            "enum": [
+              "minimal",
+              "normal",
+              "diagnostic",
+              "raw"
+            ],
+            "default": "minimal",
+            "description": "Response detail: minimal for compact results, normal for standard data, diagnostic for troubleshooting, raw for unprocessed data."
+          },
+          "summary_only": {
+            "type": "boolean",
+            "default": false,
+            "description": "Return counts and metadata without the matching item list."
+          },
+          "exclude_noise": {
+            "type": "boolean",
+            "default": true,
+            "description": "Remove common Drupal boilerplate fields from each result when true."
+          },
+          "max_chars": {
+            "type": "integer",
+            "default": 10000,
+            "description": "Maximum response size in characters; output is truncated when exceeded."
+          },
+          "entity_type_id": {
+            "type": "string",
+            "description": "Entity type machine name (e.g. node, media)."
+          },
+          "bundle": {
+            "type": "string",
+            "description": "Bundle machine name; omit to get base fields only."
+          }
+        }
+      },
+      "description": "List fields (name, type, label, required, translatable) for an entity type. Omit bundle to get base fields only."
+    },
+    {
+      "name": "inspect_menus",
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "limit": {
+            "type": "integer",
+            "default": 50,
+            "description": "Maximum number of items to return in this page. Use with offset or cursor pagination when supported."
+          },
+          "offset": {
+            "type": "integer",
+            "description": "Number of matching items to skip before returning results; use for offset pagination."
+          },
+          "sort": {
+            "type": "string",
+            "description": "Response field to sort by. Use only a field supported by the tool."
+          },
+          "sort_direction": {
+            "type": "string",
+            "enum": [
+              "ASC",
+              "DESC"
+            ],
+            "default": "ASC",
+            "description": "Sort direction for the selected field: ASC or DESC."
+          },
+          "query": {
+            "type": "string",
+            "description": "Case-insensitive substring filter applied to supported name or label fields."
+          },
+          "verbosity": {
+            "type": "string",
+            "enum": [
+              "minimal",
+              "normal",
+              "diagnostic",
+              "raw"
+            ],
+            "default": "minimal",
+            "description": "Response detail: minimal for compact results, normal for standard data, diagnostic for troubleshooting, raw for unprocessed data."
+          },
+          "summary_only": {
+            "type": "boolean",
+            "default": false,
+            "description": "Return counts and metadata without the matching item list."
+          },
+          "exclude_noise": {
+            "type": "boolean",
+            "default": true,
+            "description": "Remove common Drupal boilerplate fields from each result when true."
+          },
+          "max_chars": {
+            "type": "integer",
+            "default": 10000,
+            "description": "Maximum response size in characters; output is truncated when exceeded."
+          }
+        }
+      },
+      "description": "List all registered menus with ID and label."
+    },
+    {
+      "name": "inspect_vocabularies",
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "limit": {
+            "type": "integer",
+            "default": 50,
+            "description": "Maximum number of items to return in this page. Use with offset or cursor pagination when supported."
+          },
+          "offset": {
+            "type": "integer",
+            "description": "Number of matching items to skip before returning results; use for offset pagination."
+          },
+          "sort": {
+            "type": "string",
+            "description": "Response field to sort by. Use only a field supported by the tool."
+          },
+          "sort_direction": {
+            "type": "string",
+            "enum": [
+              "ASC",
+              "DESC"
+            ],
+            "default": "ASC",
+            "description": "Sort direction for the selected field: ASC or DESC."
+          },
+          "query": {
+            "type": "string",
+            "description": "Case-insensitive substring filter applied to supported name or label fields."
+          },
+          "verbosity": {
+            "type": "string",
+            "enum": [
+              "minimal",
+              "normal",
+              "diagnostic",
+              "raw"
+            ],
+            "default": "minimal",
+            "description": "Response detail: minimal for compact results, normal for standard data, diagnostic for troubleshooting, raw for unprocessed data."
+          },
+          "summary_only": {
+            "type": "boolean",
+            "default": false,
+            "description": "Return counts and metadata without the matching item list."
+          },
+          "exclude_noise": {
+            "type": "boolean",
+            "default": true,
+            "description": "Remove common Drupal boilerplate fields from each result when true."
+          },
+          "max_chars": {
+            "type": "integer",
+            "default": 10000,
+            "description": "Maximum response size in characters; output is truncated when exceeded."
+          }
+        }
+      },
+      "description": "List taxonomy vocabularies with vid and name."
+    },
+    {
+      "name": "inspect_permissions",
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "limit": {
+            "type": "integer",
+            "default": 50,
+            "description": "Maximum number of items to return in this page. Use with offset or cursor pagination when supported."
+          },
+          "offset": {
+            "type": "integer",
+            "description": "Number of matching items to skip before returning results; use for offset pagination."
+          },
+          "sort": {
+            "type": "string",
+            "description": "Response field to sort by. Use only a field supported by the tool."
+          },
+          "sort_direction": {
+            "type": "string",
+            "enum": [
+              "ASC",
+              "DESC"
+            ],
+            "default": "ASC",
+            "description": "Sort direction for the selected field: ASC or DESC."
+          },
+          "query": {
+            "type": "string",
+            "description": "Case-insensitive substring filter applied to supported name or label fields."
+          },
+          "verbosity": {
+            "type": "string",
+            "enum": [
+              "minimal",
+              "normal",
+              "diagnostic",
+              "raw"
+            ],
+            "default": "minimal",
+            "description": "Response detail: minimal for compact results, normal for standard data, diagnostic for troubleshooting, raw for unprocessed data."
+          },
+          "summary_only": {
+            "type": "boolean",
+            "default": false,
+            "description": "Return counts and metadata without the matching item list."
+          },
+          "exclude_noise": {
+            "type": "boolean",
+            "default": true,
+            "description": "Remove common Drupal boilerplate fields from each result when true."
+          },
+          "max_chars": {
+            "type": "integer",
+            "default": 10000,
+            "description": "Maximum response size in characters; output is truncated when exceeded."
+          }
+        }
+      },
+      "description": "List all user permissions with key, human label, and provider module. Supports query filter."
+    }
+  ],
+  "drupal-ops": [
+    {
+      "name": "debug_watchdog",
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "wid": {
+            "type": "integer",
+            "description": "Fetch a single entry by watchdog ID."
+          },
+          "severity": {
+            "type": "string",
+            "description": "Numeric severity filter: 0=Emergency, 3=Error, 4=Warning, 7=Debug."
+          },
+          "type": {
+            "type": "string",
+            "description": "Log channel/type (e.g. php, cron, system)."
+          },
+          "query": {
+            "type": "string",
+            "description": "Substring to match against message text."
+          },
+          "since": {
+            "type": "string",
+            "description": "Start of time window. Accepts ISO datetime or relative (e.g. -1 hour, -24 hours)."
+          },
+          "until": {
+            "type": "string",
+            "description": "End of time window. Same format as since."
+          },
+          "request_id": {
+            "type": "string",
+            "description": "Filter to entries from a specific request ID."
+          },
+          "uid": {
+            "type": "integer",
+            "description": "Filter to entries from a specific user ID."
+          },
+          "limit": {
+            "type": "integer",
+            "default": 50,
+            "description": "Max entries to return."
+          }
+        }
+      },
+      "description": "Query Drupal watchdog (dblog) entries by severity, type, message text, time range, request ID, or user. Use to trace specific errors or audit recent activity."
+    },
+    {
+      "name": "debug_queue_state",
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "queue_name": {
+            "type": "string",
+            "description": "Limit results to this queue name."
+          },
+          "include_claimed": {
+            "type": "boolean",
+            "default": false,
+            "description": "Add count of items currently claimed (in-progress)."
+          },
+          "include_failed_samples": {
+            "type": "boolean",
+            "default": false,
+            "description": "Add sample items that are stale or appear failed."
+          }
+        }
+      },
+      "description": "Inspect Drupal queue backends: item counts, age, and claimed-item counts. Use to detect backlogs or stuck workers."
+    },
+    {
+      "name": "debug_cron_state",
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "include_recent_runs": {
+            "type": "boolean",
+            "default": false,
+            "description": "Include recent cron run log entries from watchdog."
+          }
+        }
+      },
+      "description": "Return cron last-run time, staleness status, and lock state. Use when cron-dependent features (mail, indexing, purge) appear delayed."
+    },
+    {
+      "name": "debug_cache_state",
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "bin": {
+            "type": "string",
+            "description": "Limit to a specific cache bin (e.g. default, render, config)."
+          },
+          "include_size_estimate": {
+            "type": "boolean",
+            "default": false,
+            "description": "Add entry and stale-entry counts (requires DB queries; slower)."
+          },
+          "include_stale_samples": {
+            "type": "boolean",
+            "default": false,
+            "description": "Add sample stale/invalidated entries for inspection."
+          }
+        }
+      },
+      "description": "Inspect Drupal cache bins: existence, entry counts, and stale-entry ratios. Use to diagnose stale-content or cache-backend misconfiguration."
+    },
+    {
+      "name": "debug_update_state",
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "include_pending": {
+            "type": "boolean",
+            "default": false,
+            "description": "List pending update hook details per module."
+          },
+          "include_failed": {
+            "type": "boolean",
+            "default": false,
+            "description": "List update hooks that previously failed."
+          }
+        }
+      },
+      "description": "Detect pending schema and entity-definition updates. Use pre- or post-deployment to confirm whether drush updb is needed."
+    },
+    {
+      "name": "debug_environment_summary",
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "include_runtime_versions": {
+            "type": "boolean",
+            "default": false,
+            "description": "Add PHP version, DB driver, and cache backend details."
+          }
+        }
+      },
+      "description": "Return Drupal version, maintenance mode, PHP version, and DB driver. Use for quick site-environment orientation at the start of a session."
+    },
+    {
+      "name": "debug_state_system",
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "keys": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            },
+            "description": "Exact state keys to fetch (e.g. [\"system.cron_last\"])."
+          },
+          "prefix": {
+            "type": "string",
+            "description": "Fetch all keys whose name starts with this string."
+          },
+          "allowlist_profile": {
+            "type": "string",
+            "description": "Preset key group to fetch: cron, maintenance, or update."
+          }
+        }
+      },
+      "description": "Read raw Drupal state store values by exact key, prefix, or preset profile. Use to inspect runtime flags such as maintenance mode, cron timestamps, or install state."
+    },
+    {
+      "name": "debug_runtime_health",
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "include_domains": {
+            "type": "boolean",
+            "default": false,
+            "description": "Add per-domain breakdown: env, updates, cron."
+          },
+          "include_recommendations": {
+            "type": "boolean",
+            "default": false,
+            "description": "Add remediation steps for each alert."
+          }
+        }
+      },
+      "description": "Aggregate health check across cron, pending updates, and maintenance mode. Returns OK or WARNING with alert list. Use as first-call triage when site state is unknown."
+    },
+    {
+      "name": "debug_failed_operations",
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "since": {
+            "type": "string",
+            "description": "Scan failures after this time. ISO datetime or relative (e.g. -24 hours, 2026-01-01)."
+          },
+          "severity_threshold": {
+            "type": "integer",
+            "default": 3,
+            "description": "Include watchdog entries at or below this level (0=Emergency, 3=Error, 7=Debug)."
+          },
+          "domains": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            },
+            "description": "Domains to include. Omit for all. Values: watchdog, queues, updates, cron."
+          }
+        }
+      },
+      "description": "Cross-domain failure scan: watchdog errors, stale queues, pending updates, cron staleness. Use for post-deployment triage or incident investigation."
+    },
+    {
+      "name": "inspect_modules",
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "limit": {
+            "type": "integer",
+            "default": 50,
+            "description": "Maximum number of items to return in this page. Use with offset or cursor pagination when supported."
+          },
+          "offset": {
+            "type": "integer",
+            "description": "Number of matching items to skip before returning results; use for offset pagination."
+          },
+          "sort": {
+            "type": "string",
+            "description": "Response field to sort by. Use only a field supported by the tool."
+          },
+          "sort_direction": {
+            "type": "string",
+            "enum": [
+              "ASC",
+              "DESC"
+            ],
+            "default": "ASC",
+            "description": "Sort direction for the selected field: ASC or DESC."
+          },
+          "query": {
+            "type": "string",
+            "description": "Case-insensitive substring filter applied to supported name or label fields."
+          },
+          "verbosity": {
+            "type": "string",
+            "enum": [
+              "minimal",
+              "normal",
+              "diagnostic",
+              "raw"
+            ],
+            "default": "minimal",
+            "description": "Response detail: minimal for compact results, normal for standard data, diagnostic for troubleshooting, raw for unprocessed data."
+          },
+          "summary_only": {
+            "type": "boolean",
+            "default": false,
+            "description": "Return counts and metadata without the matching item list."
+          },
+          "exclude_noise": {
+            "type": "boolean",
+            "default": true,
+            "description": "Remove common Drupal boilerplate fields from each result when true."
+          },
+          "max_chars": {
+            "type": "integer",
+            "default": 10000,
+            "description": "Maximum response size in characters; output is truncated when exceeded."
+          }
+        }
+      },
+      "description": "List enabled Drupal modules with machine name, human name, and version. Use to confirm what is installed or resolve a module's machine name."
+    },
+    {
+      "name": "inspect_services",
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "limit": {
+            "type": "integer",
+            "default": 50,
+            "description": "Max services to return."
+          },
+          "offset": {
+            "type": "integer",
+            "description": "Pagination offset."
+          },
+          "query": {
+            "type": "string",
+            "description": "Filter by service ID substring, or pass the full ID for an exact lookup."
+          }
+        }
+      },
+      "description": "List Drupal service container entries with IDs and class names. Use to find a service ID for injection or verify a service is registered."
+    },
+    {
+      "name": "inspect_plugins",
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "limit": {
+            "type": "integer",
+            "default": 50,
+            "description": "Maximum number of items to return in this page. Use with offset or cursor pagination when supported."
+          },
+          "offset": {
+            "type": "integer",
+            "description": "Number of matching items to skip before returning results; use for offset pagination."
+          },
+          "sort": {
+            "type": "string",
+            "description": "Response field to sort by. Use only a field supported by the tool."
+          },
+          "sort_direction": {
+            "type": "string",
+            "enum": [
+              "ASC",
+              "DESC"
+            ],
+            "default": "ASC",
+            "description": "Sort direction for the selected field: ASC or DESC."
+          },
+          "query": {
+            "type": "string",
+            "description": "Case-insensitive substring filter applied to supported name or label fields."
+          },
+          "verbosity": {
+            "type": "string",
+            "enum": [
+              "minimal",
+              "normal",
+              "diagnostic",
+              "raw"
+            ],
+            "default": "minimal",
+            "description": "Response detail: minimal for compact results, normal for standard data, diagnostic for troubleshooting, raw for unprocessed data."
+          },
+          "summary_only": {
+            "type": "boolean",
+            "default": false,
+            "description": "Return counts and metadata without the matching item list."
+          },
+          "exclude_noise": {
+            "type": "boolean",
+            "default": true,
+            "description": "Remove common Drupal boilerplate fields from each result when true."
+          },
+          "max_chars": {
+            "type": "integer",
+            "default": 10000,
+            "description": "Maximum response size in characters; output is truncated when exceeded."
+          }
+        }
+      },
+      "description": "List Drupal plugin instances by type (block, filter, condition, queue worker). Use to discover plugin IDs available for configuration or custom code."
+    },
+    {
+      "name": "inspect_routes",
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "limit": {
+            "type": "integer",
+            "default": 50,
+            "description": "Max routes to return."
+          },
+          "offset": {
+            "type": "integer",
+            "description": "Pagination offset."
+          },
+          "query": {
+            "type": "string",
+            "description": "Route name substring, path substring, or exact path (prefix with / for exact match)."
+          }
+        }
+      },
+      "description": "List or look up Drupal routes by name or path. Use to find a route name for access control, or to identify the controller behind a URL."
+    },
+    {
+      "name": "search_runtime_objects",
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "query": {
+            "type": "string",
+            "description": "Keyword to match across entity types, modules, and routes. Leave empty to return a broad sample from all registries."
+          }
+        }
+      },
+      "description": "Cross-search entity types, modules, and routes by keyword. Use when unsure which registry an object belongs to."
+    }
+  ],
+  "drupal-render": [
+    {
+      "name": "inspect_theme_state",
+      "inputSchema": {
+        "type": "object",
+        "properties": {}
+      },
+      "description": "Returns active theme name, admin theme, base-theme inheritance chain, path, and defined regions."
+    },
+    {
+      "name": "inspect_template_suggestions",
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "theme_hook": {
+            "type": "string",
+            "description": "Theme hook name, e.g. `node`, `block`, `page`"
+          }
+        }
+      },
+      "description": "Lists template filename candidates for a theme hook, highest-specificity last. Use to find the correct filename for a theme override."
+    },
+    {
+      "name": "trace_template_resolution",
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "theme_hook": {
+            "type": "string",
+            "description": "Theme hook name from the theme registry, e.g. `node`, `page`, `block`"
+          }
+        }
+      },
+      "description": "Resolves a theme hook to its active template: filename, filesystem path, hook type, and associated preprocess functions."
+    },
+    {
+      "name": "find_preprocess_chain",
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "theme_hook": {
+            "type": "string",
+            "description": "Theme hook name, e.g. `node`, `block`"
+          }
+        }
+      },
+      "description": "Returns ordered preprocess function list for a theme hook. Use to audit what runs before a template renders."
+    },
+    {
+      "name": "inspect_render_array",
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "target_type": {
+            "type": "string",
+            "enum": [
+              "node",
+              "block"
+            ],
+            "description": "Entity type: `node` or `block`"
+          },
+          "target_id": {
+            "type": "string",
+            "description": "Numeric node ID or block machine name"
+          },
+          "view_mode": {
+            "type": "string",
+            "description": "Render view mode; default `full`",
+            "default": "full"
+          },
+          "max_depth": {
+            "type": "integer",
+            "description": "Array traversal depth limit; default 3",
+            "default": 3
+          }
+        }
+      },
+      "description": "Builds and returns the render array structure for a node or block, truncated at max_depth. #cache and #attached keys are stripped."
+    },
+    {
+      "name": "inspect_library_attachments",
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "target_type": {
+            "type": "string",
+            "enum": [
+              "node",
+              "block"
+            ],
+            "description": "Entity type: `node` or `block`"
+          },
+          "target_id": {
+            "type": "string",
+            "description": "Numeric node ID or block machine name"
+          }
+        }
+      },
+      "description": "Returns `#attached` library list and drupalSettings keys from the render array of a node or block."
+    },
+    {
+      "name": "inspect_blocks_and_regions",
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "region": {
+            "type": "string",
+            "description": "Region machine name to filter, e.g. `header`, `sidebar_first`; omit for all regions"
+          }
+        }
+      },
+      "description": "Lists blocks placed in the active theme with region, plugin ID, weight, and status. Filter by region machine name to narrow results."
+    },
+    {
+      "name": "inspect_sdc_components",
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "component_id": {
+            "type": "string",
+            "description": "SDC plugin ID to inspect, e.g. `my_theme:card`; omit to list all"
+          }
+        }
+      },
+      "description": "Lists all registered SDC definitions, or returns full definition for one component. Requires SDC module enabled."
+    },
+    {
+      "name": "summarize_render_path",
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "target_type": {
+            "type": "string",
+            "enum": [
+              "node",
+              "block"
+            ],
+            "description": "Entity type: `node` or `block`"
+          },
+          "target_id": {
+            "type": "string",
+            "description": "Numeric node ID or block machine name"
+          }
+        }
+      },
+      "description": "Single-call render path summary for a node or block: theme hook, resolved template, preprocess function count, and attached libraries."
+    },
+    {
+      "name": "inspect_themes",
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "limit": {
+            "type": "integer",
+            "default": 50,
+            "description": "Maximum number of items to return in this page. Use with offset or cursor pagination when supported."
+          },
+          "offset": {
+            "type": "integer",
+            "description": "Number of matching items to skip before returning results; use for offset pagination."
+          },
+          "sort": {
+            "type": "string",
+            "description": "Response field to sort by. Use only a field supported by the tool."
+          },
+          "sort_direction": {
+            "type": "string",
+            "enum": [
+              "ASC",
+              "DESC"
+            ],
+            "default": "ASC",
+            "description": "Sort direction for the selected field: ASC or DESC."
+          },
+          "query": {
+            "type": "string",
+            "description": "Case-insensitive substring filter applied to supported name or label fields."
+          },
+          "verbosity": {
+            "type": "string",
+            "enum": [
+              "minimal",
+              "normal",
+              "diagnostic",
+              "raw"
+            ],
+            "default": "minimal",
+            "description": "Response detail: minimal for compact results, normal for standard data, diagnostic for troubleshooting, raw for unprocessed data."
+          },
+          "summary_only": {
+            "type": "boolean",
+            "default": false,
+            "description": "Return counts and metadata without the matching item list."
+          },
+          "exclude_noise": {
+            "type": "boolean",
+            "default": true,
+            "description": "Remove common Drupal boilerplate fields from each result when true."
+          },
+          "max_chars": {
+            "type": "integer",
+            "default": 10000,
+            "description": "Maximum response size in characters; output is truncated when exceeded."
+          }
+        }
+      },
+      "description": "Lists installed themes with machine name, label, default/admin flags, and enabled status."
+    }
+  ],
+  "drupal-db-ops": [
+    {
+      "name": "debug_watchdog",
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "wid": {
+            "type": "integer",
+            "description": "Specific log entry ID (WID)."
+          },
+          "severity": {
+            "type": "string",
+            "description": "Filter by severity (0=Emergency..7=Debug)."
+          },
+          "type": {
+            "type": "string",
+            "description": "Filter by log type/channel."
+          },
+          "query": {
+            "type": "string",
+            "description": "Substring search for message text."
+          },
+          "since": {
+            "type": "string",
+            "description": "Filter entries since datetime (e.g., -1 hour, 2026-01-01)."
+          },
+          "until": {
+            "type": "string",
+            "description": "Filter entries until datetime."
+          },
+          "uid": {
+            "type": "integer",
+            "description": "Filter by user ID."
+          },
+          "limit": {
+            "type": "integer",
+            "default": 50,
+            "description": "Max entries to return."
+          }
+        }
+      },
+      "description": "Query Drupal watchdog logs via SQL. No Drupal container required."
+    },
+    {
+      "name": "debug_queue_state",
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "queue_name": {
+            "type": "string",
+            "description": "Filter to specific queue."
+          },
+          "include_claimed": {
+            "type": "boolean",
+            "default": false,
+            "description": "Include count of active/claimed in-progress items."
+          },
+          "include_failed_samples": {
+            "type": "boolean",
+            "default": false,
+            "description": "Include sample records of failed or stale queue items."
+          }
+        }
+      },
+      "description": "Inspect Drupal queue sizes and items via SQL. No Drupal container required."
+    },
+    {
+      "name": "debug_cron_state",
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "include_recent_runs": {
+            "type": "boolean",
+            "default": false,
+            "description": "Include watchdog logs for recent cron runs."
+          }
+        }
+      },
+      "description": "Read Drupal cron execution timestamps and lock status via SQL. No Drupal container required."
+    },
+    {
+      "name": "debug_cache_state",
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "bin": {
+            "type": "string",
+            "description": "Filter to specific cache bin (e.g., default, render, config)."
+          },
+          "include_size_estimate": {
+            "type": "boolean",
+            "default": false,
+            "description": "Include estimated entry counts and stale record metrics."
+          },
+          "include_stale_samples": {
+            "type": "boolean",
+            "default": false,
+            "description": "Include sample stale cache keys (CIDs)."
+          }
+        }
+      },
+      "description": "List cache tables, entry counts, and stale items via SQL. No Drupal container required."
+    },
+    {
+      "name": "debug_update_state",
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "include_pending": {
+            "type": "boolean",
+            "default": false,
+            "description": "Scan files to detect pending database update hooks."
+          },
+          "include_failed": {
+            "type": "boolean",
+            "default": false,
+            "description": "Include detection of update failures."
+          }
+        }
+      },
+      "description": "Query active module schema versions and scan filesystem for pending database updates. No Drupal container required."
+    },
+    {
+      "name": "debug_environment_summary",
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "include_runtime_versions": {
+            "type": "boolean",
+            "default": false,
+            "description": "Include PHP, database server, host, and client versions."
+          }
+        }
+      },
+      "description": "Get Drupal version, maintenance mode status, and database details via SQL. No Drupal container required."
+    },
+    {
+      "name": "debug_state_system",
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "keys": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            },
+            "description": "Specific state keys to retrieve."
+          },
+          "prefix": {
+            "type": "string",
+            "description": "Filter state keys by prefix."
+          },
+          "allowlist_profile": {
+            "type": "string",
+            "description": "Filter by key profile: cron, maintenance, or update."
+          }
+        }
+      },
+      "description": "Read Drupal State system variables from key_value table. Mirrored for availability in drupal-db-ops; canonical SQL implementation. No Drupal container required."
+    },
+    {
+      "name": "debug_runtime_health",
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "include_domains": {
+            "type": "boolean",
+            "default": false,
+            "description": "Include status details per domain (env, updates, cron)."
+          },
+          "include_recommendations": {
+            "type": "boolean",
+            "default": false,
+            "description": "Include suggested actions for warnings/errors."
+          }
+        }
+      },
+      "description": "Analyze health status (maintenance mode, cron, db) using SQL data. No Drupal container required."
+    },
+    {
+      "name": "debug_failed_operations",
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "since": {
+            "type": "string",
+            "description": "Filter logs since datetime (e.g., -24 hours, 2026-01-01)."
+          },
+          "severity_threshold": {
+            "type": "integer",
+            "default": 3,
+            "description": "Max watchdog severity level to report (0=Emergency to 3=Error)."
+          },
+          "domains": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            },
+            "description": "Specific domains to scan: watchdog, queues, cron."
+          }
+        }
+      },
+      "description": "Scan database (watchdog, queue, updates) for system failures. No Drupal container required."
+    },
+    {
+      "name": "inspect_config_object",
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "config_name": {
+            "type": "string",
+            "description": "Name of the config object (e.g., system.site)."
+          },
+          "source": {
+            "type": "string",
+            "default": "active",
+            "description": "Source storage: active (DB), sync (files), or both."
+          }
+        },
+        "required": [
+          "config_name"
+        ]
+      },
+      "description": "Retrieve Drupal active config from DB or sync directory files. No Drupal container required."
+    },
+    {
+      "name": "diff_active_vs_sync",
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "config_name": {
+            "type": "string",
+            "description": "Name of the config object to compare."
+          },
+          "include_patch": {
+            "type": "boolean",
+            "default": false,
+            "description": "Include raw data representation of both sides."
+          }
+        },
+        "required": [
+          "config_name"
+        ]
+      },
+      "description": "Diff active DB config against sync directory files. No Drupal container required."
+    },
+    {
+      "name": "detect_config_drift",
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "limit": {
+            "type": "integer",
+            "default": 50,
+            "description": "Maximum number of items to return in this page. Use with offset or cursor pagination when supported."
+          },
+          "offset": {
+            "type": "integer",
+            "description": "Number of matching items to skip before returning results; use for offset pagination."
+          },
+          "sort": {
+            "type": "string",
+            "description": "Response field to sort by. Use only a field supported by the tool."
+          },
+          "sort_direction": {
+            "type": "string",
+            "enum": [
+              "ASC",
+              "DESC"
+            ],
+            "default": "ASC",
+            "description": "Sort direction for the selected field: ASC or DESC."
+          },
+          "query": {
+            "type": "string",
+            "description": "Case-insensitive substring filter applied to supported name or label fields."
+          },
+          "verbosity": {
+            "type": "string",
+            "enum": [
+              "minimal",
+              "normal",
+              "diagnostic",
+              "raw"
+            ],
+            "default": "minimal",
+            "description": "Response detail: minimal for compact results, normal for standard data, diagnostic for troubleshooting, raw for unprocessed data."
+          },
+          "summary_only": {
+            "type": "boolean",
+            "default": false,
+            "description": "Return counts and metadata without the matching item list."
+          },
+          "exclude_noise": {
+            "type": "boolean",
+            "default": true,
+            "description": "Remove common Drupal boilerplate fields from each result when true."
+          },
+          "max_chars": {
+            "type": "integer",
+            "default": 10000,
+            "description": "Maximum response size in characters; output is truncated when exceeded."
+          },
+          "prefix": {
+            "type": "string",
+            "description": "Filter config names by prefix (e.g., node.type.)."
+          }
+        }
+      },
+      "description": "Compare active database config table against sync directory files to find drift. No Drupal container required."
+    },
+    {
+      "name": "analyze_config_impact",
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "config_name": {
+            "type": "string",
+            "description": "Name of the config object to analyze."
+          }
+        },
+        "required": [
+          "config_name"
+        ]
+      },
+      "description": "Evaluate deployment risk and impact of config changes via SQL diff. No Drupal container required."
+    },
+    {
+      "name": "summarize_deployment_risk",
+      "inputSchema": {
+        "type": "object",
+        "properties": {}
+      },
+      "description": "Summarize overall risk based on configuration drift. No Drupal container required."
+    }
+  ],
+  "drupal-browser": [
+    {
+      "name": "open_page_session",
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "url": {
+            "type": "string",
+            "description": "Absolute URL to navigate to. The returned session remains open for subsequent browser tools."
+          },
+          "wait_until": {
+            "type": "string",
+            "description": "When navigation is considered complete: load, domcontentloaded, networkidle, or commit. Choose networkidle only when the page settles."
+          },
+          "width": {
+            "type": "integer",
+            "description": "Initial viewport width in CSS pixels."
+          },
+          "height": {
+            "type": "integer",
+            "description": "Initial viewport height in CSS pixels."
+          }
+        }
+      },
+      "description": "Open a Playwright page for subsequent inspection. Call first for any browser workflow; returns the session_id required by all other tools and waits according to wait_until."
+    },
+    {
+      "name": "capture_full_page_screenshot",
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "session_id": {
+            "type": "string",
+            "description": "session_id returned by open_page_session; identifies the page to inspect."
+          }
+        }
+      },
+      "description": "Capture the full scrollable page from an active session. Use when visual evidence must include content below the viewport; returns the saved artifact path."
+    },
+    {
+      "name": "capture_viewport_screenshot",
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "session_id": {
+            "type": "string",
+            "description": "Active browser session ID."
+          }
+        }
+      },
+      "description": "Capture only the currently visible viewport of an active session. Use for above-the-fold or viewport-specific visual checks; returns the saved artifact path."
+    },
+    {
+      "name": "capture_region_screenshot",
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "session_id": {
+            "type": "string",
+            "description": "Active browser session ID."
+          },
+          "selector": {
+            "type": "string",
+            "description": "CSS selector to screenshot. Overrides pixel coordinates."
+          },
+          "x": {
+            "type": "integer",
+            "description": "Region left offset in pixels (ignored if selector is provided)."
+          },
+          "y": {
+            "type": "integer",
+            "description": "Region top offset in pixels (ignored if selector is provided)."
+          },
+          "width": {
+            "type": "integer",
+            "description": "Region width in pixels (ignored if selector is provided)."
+          },
+          "height": {
+            "type": "integer",
+            "description": "Region height in pixels (ignored if selector is provided)."
+          }
+        }
+      },
+      "description": "Capture a selected page region from an active session. Prefer selector for an element; otherwise provide x, y, width, and height pixel coordinates; returns the saved artifact path."
+    },
+    {
+      "name": "inspect_dom_excerpt",
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "session_id": {
+            "type": "string",
+            "description": "Active browser session ID."
+          },
+          "selector": {
+            "type": "string",
+            "description": "CSS selector of target element."
+          },
+          "max_chars": {
+            "type": "integer",
+            "description": "Limit total returned HTML character count."
+          },
+          "include_outer_html": {
+            "type": "boolean",
+            "description": "Return outerHTML instead of innerHTML."
+          }
+        }
+      },
+      "description": "Extract innerHTML or outerHTML for one CSS-selected element in an active session. Use to inspect exact markup; max_chars limits the returned text."
+    },
+    {
+      "name": "inspect_layout",
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "session_id": {
+            "type": "string",
+            "description": "Active browser session ID."
+          },
+          "selectors": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            },
+            "description": "List of CSS selectors to inspect."
+          }
+        }
+      },
+      "description": "Inspect geometry and computed CSS for multiple CSS selectors in an active session. Use to diagnose layout or visibility; returns one result per selector."
+    },
+    {
+      "name": "capture_page_snapshot",
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "session_id": {
+            "type": "string",
+            "description": "Active browser session ID."
+          },
+          "max_nodes": {
+            "type": "integer",
+            "description": "Maximum number of DOM nodes to include in snapshot."
+          }
+        }
+      },
+      "description": "Return a bounded DOM outline with tags, IDs, classes, and text previews. Use for structural page discovery before targeted DOM or layout inspection; max_nodes limits output size."
+    },
+    {
+      "name": "close_page_session",
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "session_id": {
+            "type": "string",
+            "description": "Active browser session ID."
+          }
+        }
+      },
+      "description": "Close an active browser session and release its Playwright resources. Call after the browser workflow is complete; returns the close result."
+    }
+  ],
+  "drupal-testing": [
+    {
+      "name": "health_check",
+      "description": "Return server metadata, version, tool count, and transport readiness.",
+      "inputSchema": {
+        "$schema": "http://json-schema.org/draft-07/schema#",
+        "type": "object",
+        "properties": {}
+      },
+      "execution": {
+        "taskSupport": "forbidden"
+      }
+    },
+    {
+      "name": "describe_server_contract",
+      "description": "Return server domain, prohibitions, default settings, and boundary rules.",
+      "inputSchema": {
+        "$schema": "http://json-schema.org/draft-07/schema#",
+        "type": "object",
+        "properties": {}
+      },
+      "execution": {
+        "taskSupport": "forbidden"
+      }
+    },
+    {
+      "name": "list_server_tools",
+      "description": "Return compact metadata for every tool registered on this server.",
+      "inputSchema": {
+        "$schema": "http://json-schema.org/draft-07/schema#",
+        "type": "object",
+        "properties": {}
+      },
+      "execution": {
+        "taskSupport": "forbidden"
+      }
+    },
+    {
+      "name": "explain_response_controls",
+      "description": "Explain supported projection, truncation, windowing, and verbosity controls for this server.",
+      "inputSchema": {
+        "$schema": "http://json-schema.org/draft-07/schema#",
+        "type": "object",
+        "properties": {}
+      },
+      "execution": {
+        "taskSupport": "forbidden"
+      }
+    },
+    {
+      "name": "inspect_test_environment",
+      "description": "Capability matrix for Unit/Kernel/Functional/JS + quality tools + safe test DB fingerprint. Returns exact missing prerequisites; does not infer a Drupal runtime rung. Use before run_test. Do NOT use as a Drupal site health summary (\u2192 debug_environment_summary / debug_runtime_health).",
+      "inputSchema": {
+        "$schema": "http://json-schema.org/draft-07/schema#",
+        "type": "object",
+        "properties": {
+          "project_root": {
+            "type": "string",
+            "minLength": 1,
+            "description": "Absolute path to the Drupal project root. Required for every drupal-testing tool."
+          },
+          "executor": {
+            "default": "auto",
+            "type": "string",
+            "enum": [
+              "auto",
+              "local",
+              "lando",
+              "ddev"
+            ]
+          }
+        },
+        "required": [
+          "project_root"
+        ]
+      },
+      "execution": {
+        "taskSupport": "forbidden"
+      }
+    },
+    {
+      "name": "discover_tests",
+      "description": "Discover PHPUnit and JavaScript tests with stable IDs, levels, groups, methods, and explicit module/path associations. Custom code is scanned by default; contrib is opt-in.",
+      "inputSchema": {
+        "$schema": "http://json-schema.org/draft-07/schema#",
+        "type": "object",
+        "properties": {
+          "project_root": {
+            "type": "string",
+            "minLength": 1,
+            "description": "Absolute path to the Drupal project root. Required for every drupal-testing tool."
+          },
+          "include_contrib": {
+            "default": false,
+            "type": "boolean"
+          },
+          "levels": {
+            "type": "array",
+            "items": {
+              "type": "string",
+              "enum": [
+                "unit",
+                "kernel",
+                "functional",
+                "functional_javascript",
+                "javascript"
+              ]
+            }
+          },
+          "module": {
+            "type": "string"
+          },
+          "limit": {
+            "default": 500,
+            "type": "integer",
+            "minimum": 1,
+            "maximum": 5000
+          }
+        },
+        "required": [
+          "project_root"
+        ]
+      },
+      "execution": {
+        "taskSupport": "forbidden"
+      }
+    },
+    {
+      "name": "select_tests_for_changeset",
+      "description": "Deterministic focused test selection from normalized changeset + optional reference_edges. Reports unsupported dynamic references and surfaces without known tests. Use AFTER classify_changeset (\u00b1 trace_code_references). Do NOT use without changeset evidence and do not invent edges.",
+      "inputSchema": {
+        "$schema": "http://json-schema.org/draft-07/schema#",
+        "type": "object",
+        "properties": {
+          "project_root": {
+            "type": "string",
+            "minLength": 1,
+            "description": "Absolute path to the Drupal project root. Required for every drupal-testing tool."
+          },
+          "changeset": {
+            "minItems": 1,
+            "type": "array",
+            "items": {
+              "type": "object",
+              "properties": {
+                "path": {
+                  "type": "string",
+                  "minLength": 1
+                },
+                "status": {
+                  "type": "string"
+                },
+                "surfaces": {
+                  "default": [],
+                  "type": "array",
+                  "items": {
+                    "type": "string"
+                  }
+                },
+                "changed_symbols": {
+                  "default": [],
+                  "type": "array",
+                  "items": {
+                    "type": "string"
+                  }
+                },
+                "changed_lines": {
+                  "default": [],
+                  "type": "array",
+                  "items": {
+                    "type": "object",
+                    "properties": {
+                      "start": {
+                        "type": "integer",
+                        "minimum": 1,
+                        "maximum": 9007199254740991
+                      },
+                      "end": {
+                        "type": "integer",
+                        "minimum": 1,
+                        "maximum": 9007199254740991
+                      }
+                    },
+                    "required": [
+                      "start",
+                      "end"
+                    ]
+                  }
+                }
+              },
+              "required": [
+                "path"
+              ]
+            }
+          },
+          "reference_edges": {
+            "default": [],
+            "type": "array",
+            "items": {
+              "type": "object",
+              "properties": {
+                "source": {
+                  "type": "string",
+                  "minLength": 1
+                },
+                "target": {
+                  "type": "string",
+                  "minLength": 1
+                },
+                "edge_type": {
+                  "type": "string",
+                  "minLength": 1
+                },
+                "confidence": {
+                  "type": "number",
+                  "minimum": 0,
+                  "maximum": 1
+                },
+                "evidence": {
+                  "type": "string"
+                }
+              },
+              "required": [
+                "source",
+                "target",
+                "edge_type"
+              ]
+            }
+          },
+          "include_contrib": {
+            "default": false,
+            "type": "boolean"
+          },
+          "discovery_limit": {
+            "default": 1000,
+            "type": "integer",
+            "minimum": 1,
+            "maximum": 5000
+          }
+        },
+        "required": [
+          "project_root",
+          "changeset"
+        ]
+      },
+      "execution": {
+        "taskSupport": "forbidden"
+      }
+    },
+    {
+      "name": "scaffold_test_skeleton",
+      "description": "Generate a deterministic ledger-backed PHPUnit or JavaScript test skeleton. Preview is the default; writing requires write=true and an explicit project-scoped output_path.",
+      "inputSchema": {
+        "$schema": "http://json-schema.org/draft-07/schema#",
+        "type": "object",
+        "properties": {
+          "project_root": {
+            "type": "string",
+            "minLength": 1,
+            "description": "Absolute path to the Drupal project root. Required for every drupal-testing tool."
+          },
+          "requirement": {
+            "type": "object",
+            "properties": {
+              "id": {
+                "type": "string",
+                "minLength": 1
+              },
+              "revision": {
+                "type": "integer",
+                "minimum": 1,
+                "maximum": 9007199254740991
+              },
+              "source": {
+                "type": "string",
+                "minLength": 1
+              },
+              "expected_behavior": {
+                "type": "string",
+                "minLength": 1
+              },
+              "actor": {
+                "type": "string"
+              }
+            },
+            "required": [
+              "id",
+              "revision",
+              "source",
+              "expected_behavior"
+            ]
+          },
+          "level": {
+            "type": "string",
+            "enum": [
+              "unit",
+              "kernel",
+              "functional",
+              "functional_javascript",
+              "javascript"
+            ]
+          },
+          "module_name": {
+            "type": "string",
+            "minLength": 1
+          },
+          "class_name": {
+            "type": "string",
+            "minLength": 1
+          },
+          "modules": {
+            "default": [],
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "dependencies": {
+            "default": [],
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "mocks": {
+            "default": [],
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "write": {
+            "default": false,
+            "type": "boolean"
+          },
+          "output_path": {
+            "type": "string"
+          },
+          "overwrite": {
+            "default": false,
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "project_root",
+          "requirement",
+          "level",
+          "module_name",
+          "class_name"
+        ]
+      },
+      "execution": {
+        "taskSupport": "forbidden"
+      }
+    },
+    {
+      "name": "scaffold_test_fixtures",
+      "description": "Generate fixture code from normalized drupal-content-model evidence. This tool never calls another MCP server and never creates live Drupal content.",
+      "inputSchema": {
+        "$schema": "http://json-schema.org/draft-07/schema#",
+        "type": "object",
+        "properties": {
+          "project_root": {
+            "type": "string",
+            "minLength": 1,
+            "description": "Absolute path to the Drupal project root. Required for every drupal-testing tool."
+          },
+          "entity_type": {
+            "type": "string",
+            "minLength": 1
+          },
+          "bundle": {
+            "type": "string"
+          },
+          "fields": {
+            "default": {},
+            "type": "object",
+            "propertyNames": {
+              "type": "string"
+            },
+            "additionalProperties": {}
+          },
+          "account": {
+            "type": "object",
+            "properties": {
+              "roles": {
+                "default": [],
+                "type": "array",
+                "items": {
+                  "type": "string"
+                }
+              },
+              "permissions": {
+                "default": [],
+                "type": "array",
+                "items": {
+                  "type": "string"
+                }
+              },
+              "values": {
+                "default": {},
+                "type": "object",
+                "propertyNames": {
+                  "type": "string"
+                },
+                "additionalProperties": {}
+              }
+            }
+          },
+          "content_model_evidence": {
+            "default": [],
+            "type": "array",
+            "items": {
+              "type": "object",
+              "propertyNames": {
+                "type": "string"
+              },
+              "additionalProperties": {}
+            }
+          },
+          "unresolved_dependencies": {
+            "default": [],
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          }
+        },
+        "required": [
+          "project_root",
+          "entity_type"
+        ]
+      },
+      "execution": {
+        "taskSupport": "forbidden"
+      }
+    },
+    {
+      "name": "run_test",
+      "description": "Execute one allowlisted structured test target; returns technical outcome + test_run_id only. Use after scaffold/select. Do NOT use for VALID_RED/GREEN verdicts (\u2192 skill dev-testcode) or quality analyzers (\u2192 run_quality_checks).",
+      "inputSchema": {
+        "$schema": "http://json-schema.org/draft-07/schema#",
+        "type": "object",
+        "properties": {
+          "project_root": {
+            "type": "string",
+            "minLength": 1,
+            "description": "Absolute path to the Drupal project root. Required for every drupal-testing tool."
+          },
+          "executor": {
+            "default": "auto",
+            "type": "string",
+            "enum": [
+              "auto",
+              "local",
+              "lando",
+              "ddev"
+            ]
+          },
+          "test_level": {
+            "type": "string",
+            "enum": [
+              "unit",
+              "kernel",
+              "functional",
+              "functional_javascript",
+              "javascript"
+            ]
+          },
+          "test_path": {
+            "type": "string"
+          },
+          "filter": {
+            "type": "string"
+          },
+          "testsuite": {
+            "type": "string"
+          },
+          "group": {
+            "type": "string"
+          },
+          "configuration": {
+            "type": "string"
+          },
+          "package_script": {
+            "type": "string"
+          },
+          "validation_run_id": {
+            "type": "string"
+          },
+          "timeout_ms": {
+            "type": "integer",
+            "minimum": 1000,
+            "maximum": 3600000
+          }
+        },
+        "required": [
+          "project_root",
+          "test_level"
+        ]
+      },
+      "execution": {
+        "taskSupport": "forbidden"
+      }
+    },
+    {
+      "name": "run_quality_checks",
+      "description": "Allowlisted read-only quality analyzers (no autofix). Findings classified against caller-supplied changed_lines; unscoped findings remain explicit. Use for static findings scoped to changed_lines. Do NOT use for PHPUnit execution (\u2192 run_test).",
+      "inputSchema": {
+        "$schema": "http://json-schema.org/draft-07/schema#",
+        "type": "object",
+        "properties": {
+          "project_root": {
+            "type": "string",
+            "minLength": 1,
+            "description": "Absolute path to the Drupal project root. Required for every drupal-testing tool."
+          },
+          "executor": {
+            "default": "auto",
+            "type": "string",
+            "enum": [
+              "auto",
+              "local",
+              "lando",
+              "ddev"
+            ]
+          },
+          "checks": {
+            "minItems": 1,
+            "type": "array",
+            "items": {
+              "type": "string",
+              "enum": [
+                "phpcs",
+                "phpstan",
+                "drupal_check",
+                "rector",
+                "twig_cs",
+                "eslint",
+                "stylelint",
+                "composer_validate",
+                "composer_audit"
+              ]
+            }
+          },
+          "paths": {
+            "default": [],
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "changed_lines": {
+            "default": [],
+            "type": "array",
+            "items": {
+              "type": "object",
+              "properties": {
+                "path": {
+                  "type": "string",
+                  "minLength": 1
+                },
+                "ranges": {
+                  "type": "array",
+                  "items": {
+                    "type": "object",
+                    "properties": {
+                      "start": {
+                        "type": "integer",
+                        "minimum": 1,
+                        "maximum": 9007199254740991
+                      },
+                      "end": {
+                        "type": "integer",
+                        "minimum": 1,
+                        "maximum": 9007199254740991
+                      }
+                    },
+                    "required": [
+                      "start",
+                      "end"
+                    ]
+                  }
+                }
+              },
+              "required": [
+                "path",
+                "ranges"
+              ]
+            }
+          },
+          "allow_network": {
+            "default": false,
+            "type": "boolean"
+          },
+          "validation_run_id": {
+            "type": "string"
+          },
+          "timeout_ms": {
+            "type": "integer",
+            "minimum": 1000,
+            "maximum": 3600000
+          }
+        },
+        "required": [
+          "project_root",
+          "checks"
+        ]
+      },
+      "execution": {
+        "taskSupport": "forbidden"
+      }
+    },
+    {
+      "name": "collect_test_artifacts",
+      "description": "Collect the bounded artifact manifest for exactly one test_run_id. Arbitrary artifact paths are not accepted; unavailable instrumentation sources are reported explicitly.",
+      "inputSchema": {
+        "$schema": "http://json-schema.org/draft-07/schema#",
+        "type": "object",
+        "properties": {
+          "project_root": {
+            "type": "string",
+            "minLength": 1,
+            "description": "Absolute path to the Drupal project root. Required for every drupal-testing tool."
+          },
+          "test_run_id": {
+            "type": "string",
+            "minLength": 1
+          },
+          "include_output": {
+            "default": false,
+            "type": "boolean"
+          },
+          "max_chars": {
+            "default": 10000,
+            "type": "integer",
+            "minimum": 100,
+            "maximum": 100000
+          }
+        },
+        "required": [
+          "project_root",
+          "test_run_id"
+        ]
+      },
+      "execution": {
+        "taskSupport": "forbidden"
+      }
+    }
+  ],
+  "drupal-sandbox": [
+    {
+      "name": "health_check",
+      "description": "Return server metadata, version, tool count, and transport readiness.",
+      "inputSchema": {
+        "$schema": "http://json-schema.org/draft-07/schema#",
+        "type": "object",
+        "properties": {}
+      },
+      "execution": {
+        "taskSupport": "forbidden"
+      }
+    },
+    {
+      "name": "describe_server_contract",
+      "description": "Return server domain, prohibitions, default settings, and boundary rules.",
+      "inputSchema": {
+        "$schema": "http://json-schema.org/draft-07/schema#",
+        "type": "object",
+        "properties": {}
+      },
+      "execution": {
+        "taskSupport": "forbidden"
+      }
+    },
+    {
+      "name": "list_server_tools",
+      "description": "Return compact metadata for every tool registered on this server.",
+      "inputSchema": {
+        "$schema": "http://json-schema.org/draft-07/schema#",
+        "type": "object",
+        "properties": {}
+      },
+      "execution": {
+        "taskSupport": "forbidden"
+      }
+    },
+    {
+      "name": "explain_response_controls",
+      "description": "Explain supported projection, truncation, windowing, and verbosity controls for this server.",
+      "inputSchema": {
+        "$schema": "http://json-schema.org/draft-07/schema#",
+        "type": "object",
+        "properties": {}
+      },
+      "execution": {
+        "taskSupport": "forbidden"
+      }
+    },
+    {
+      "name": "create_snapshot",
+      "description": "Write an opaque, gzipped database dump of an allowlisted local/disposable target to the protected artifact area. Never returns or reads SQL contents. Available without the mutation gate because it does not mutate a live clone, but shared/production targets are always rejected.",
+      "inputSchema": {
+        "$schema": "http://json-schema.org/draft-07/schema#",
+        "type": "object",
+        "properties": {
+          "project_root": {
+            "type": "string",
+            "minLength": 1,
+            "description": "Absolute path to the Drupal project root. Required for every drupal-sandbox tool."
+          },
+          "target": {
+            "type": "string",
+            "minLength": 1,
+            "description": "Allowlisted target id from .drupal-sandbox.json (must be local/disposable class)."
+          },
+          "label": {
+            "description": "Optional human label recorded on the snapshot metadata.",
+            "type": "string"
+          }
+        },
+        "required": [
+          "project_root",
+          "target"
+        ]
+      },
+      "execution": {
+        "taskSupport": "forbidden"
+      }
+    },
+    {
+      "name": "create_disposable_clone",
+      "description": "Create an isolated disposable clone identified by sandbox_id. HARD-gated: refuses unless .drupal-sandbox.json sets enabled:true AND the target is allowlisted and local/disposable class. Seeds from an existing snapshot or a fresh baseline.",
+      "inputSchema": {
+        "$schema": "http://json-schema.org/draft-07/schema#",
+        "type": "object",
+        "properties": {
+          "project_root": {
+            "type": "string",
+            "minLength": 1,
+            "description": "Absolute path to the Drupal project root. Required for every drupal-sandbox tool."
+          },
+          "target": {
+            "type": "string",
+            "minLength": 1,
+            "description": "Allowlisted disposable target id. HARD-gated: requires enabled:true."
+          },
+          "sandbox_id": {
+            "description": "Optional explicit sandbox id; generated when omitted.",
+            "type": "string"
+          },
+          "from_snapshot_id": {
+            "description": "Existing snapshot id to seed the clone. When omitted, a fresh baseline snapshot is taken.",
+            "type": "string"
+          }
+        },
+        "required": [
+          "project_root",
+          "target"
+        ]
+      },
+      "execution": {
+        "taskSupport": "forbidden"
+      }
+    },
+    {
+      "name": "restore_disposable_clone",
+      "description": "Restore a disposable clone from a snapshot. HARD-gated. Only restores a sandbox and snapshot both created and fingerprinted by this sandbox service.",
+      "inputSchema": {
+        "$schema": "http://json-schema.org/draft-07/schema#",
+        "type": "object",
+        "properties": {
+          "project_root": {
+            "type": "string",
+            "minLength": 1,
+            "description": "Absolute path to the Drupal project root. Required for every drupal-sandbox tool."
+          },
+          "sandbox_id": {
+            "type": "string",
+            "minLength": 1,
+            "description": "Sandbox id previously created by this service. HARD-gated."
+          },
+          "snapshot_id": {
+            "type": "string",
+            "minLength": 1,
+            "description": "Snapshot id (owned by this service) to restore into the clone."
+          }
+        },
+        "required": [
+          "project_root",
+          "sandbox_id",
+          "snapshot_id"
+        ]
+      },
+      "execution": {
+        "taskSupport": "forbidden"
+      }
+    },
+    {
+      "name": "destroy_disposable_clone",
+      "description": "Destroy a disposable clone. HARD-gated and requires explicit target confirmation (confirm_target must equal the sandbox target fingerprint). Only removes clones owned by this service.",
+      "inputSchema": {
+        "$schema": "http://json-schema.org/draft-07/schema#",
+        "type": "object",
+        "properties": {
+          "project_root": {
+            "type": "string",
+            "minLength": 1,
+            "description": "Absolute path to the Drupal project root. Required for every drupal-sandbox tool."
+          },
+          "sandbox_id": {
+            "type": "string",
+            "minLength": 1,
+            "description": "Sandbox id to destroy. HARD-gated."
+          },
+          "confirm_target": {
+            "type": "string",
+            "minLength": 1,
+            "description": "Explicit confirmation: must equal the sandbox target fingerprint (from inspect_sandbox_state)."
+          }
+        },
+        "required": [
+          "project_root",
+          "sandbox_id",
+          "confirm_target"
+        ]
+      },
+      "execution": {
+        "taskSupport": "forbidden"
+      }
+    },
+    {
+      "name": "inspect_sandbox_state",
+      "description": "Report ownership, target fingerprint, timestamps, retention, and restore eligibility for sandboxes and snapshots. Read-only; available without the mutation gate. Use before restore/destroy to get confirm_target fingerprint. Do NOT use for Drupal state API keys (\u2192 debug_state_system) or site health (\u2192 debug_runtime_health).",
+      "inputSchema": {
+        "$schema": "http://json-schema.org/draft-07/schema#",
+        "type": "object",
+        "properties": {
+          "project_root": {
+            "type": "string",
+            "minLength": 1,
+            "description": "Absolute path to the Drupal project root. Required for every drupal-sandbox tool."
+          },
+          "sandbox_id": {
+            "description": "Restrict to one sandbox id. Omit to list all sandboxes and snapshots.",
+            "type": "string"
+          }
+        },
+        "required": [
+          "project_root"
+        ]
+      },
+      "execution": {
+        "taskSupport": "forbidden"
+      }
+    }
+  ]
+}

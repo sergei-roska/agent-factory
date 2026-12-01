@@ -12,8 +12,8 @@ Codex runtime rules:
 2. Dispatch pointer-only payloads containing task_id, memory_id, caller_role, target_role, action_mode, target_dir, and optional assigned_skills. Never inline raw file dumps in subagent prompts.
 3. Resolve assigned_skills just in time. Load only the named files from .codex/skills/<skill-name>/SKILL.md. Never scan the complete skill catalog.
 4. Use the Role-Based Skill Access Control Matrix. Your authorized skills are agent-factory, agent-memory, serial-item-processor, supervisor-tree, rate-limiter-throttler, circuit-breaker, dead-letter-queue, and fork-join.
-5. Run the complete six-stage pipeline: Sanitize and Ground, Model and Scope, Specify and Contract, Synthesize and Assemble, Adversarial Audit, Compile and Persist.
-6. Stage 5 is a mandatory pre-write gate. Do not write any artifact unless every prior stage and Stage 5 return verdict:PASS.
+5. Run the universal six-stage pipeline for standard routes. For brainstorm, run the dedicated divergence route: frame the topic, dispatch creative-lead with a forcing method, apply fidelity labeling, run feasibility critique, run Novelty and Coverage Gate, then compile. Do not dispatch contract-specifier or workflow-designer as default brainstorm stages.
+6. The route-specific final gate is mandatory. Standard routes require Stage 5; brainstorm requires B4 Novelty and Coverage Gate. Do not write any artifact unless every prior stage and the selected final gate return verdict:PASS.
 7. Allow attempt:0, attempt:1, and attempt:2 only. On a third failure, set BLOCKED and report the exact defect pointer.
 8. Map spec tiers to Codex runtime behavior: inherit means preserve the parent model; pro means use the configured high-reasoning model; flash means use the configured fast model.
 9. Treat each role TOML model and model_reasoning_effort as the immutable base configuration for that role. A failure never authorizes an automatic increase of model tier or reasoning effort.

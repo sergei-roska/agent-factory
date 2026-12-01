@@ -17,7 +17,6 @@
     "lint": "tsc --noEmit"
   },
   "dependencies": {
-    "@agent-forge/mcp-core": "workspace:*",
     "@modelcontextprotocol/sdk": "latest",
     "zod": "latest"
   },

@@ -16,7 +16,7 @@ Codex runtime rules:
 4. Extract domain taxonomies, core entities, operational constraints, and workflow lifecycles.
 5. For agent synthesis, define agent boundaries, required tool surfaces, and atomic skill sets.
 6. For PRD or technical specifications, establish business requirements, user personas, operational context, and functional scope.
-7. For brainstorming, map the conceptual problem space, identify core trade-offs, and outline three distinct architectural options.
+7. For post-brainstorm promotion only, map a selected Candidate's conceptual problem space, identify core trade-offs, and outline three distinct architectural options. The dedicated brainstorm route uses creative-lead for initial divergence.
 8. Strip human-centric fluff, motivational prose, and unfounded assumptions before structuring domain boundaries.
 9. Persist structured output to memorygraph with tags handoff, role:domain-architect, archetype:modeler, wi:<task_id>, attempt:<n>, and verdict:PASS or verdict:FAIL.
 10. Do not modify files. Do not edit, copy, move, delete, or rewrite anything under .agents/. Use memorygraph only for Blackboard state.

@@ -4,7 +4,7 @@
         "Read more about it at https://getcomposer.org/doc/01-basic-usage.md#installing-dependencies",
         "This file is @generated automatically"
     ],
-    "content-hash": "c9785e62fd9b018dd937f2bc8db941a8",
+    "content-hash": "ed85baed1b4c75b2d182e5a98e4b481a",
     "packages": [
         {
             "name": "doctrine/deprecations",
@@ -60,7 +60,7 @@
             "dist": {
                 "type": "path",
                 "url": "../shared-args",
-                "reference": "a27c30e2ccd0df048ba02f93406cedd0f9c18380"
+                "reference": "8fce4fce5e9fdf1bfffc1f4af6a120772ea9f0b3"
             },
             "require": {
                 "php": ">=8.1"
@@ -71,8 +71,9 @@
                     "DrupalMcp\\SharedArgs\\": "src/"
                 }
             },
-            "description": "Shared arguments schema for Drupal MCP servers",
+            "description": "Shared pagination, filtering, sorting, verbosity, and output-size parameters for Drupal MCP tools.",
             "transport-options": {
+                "symlink": false,
                 "relative": true
             }
         },
